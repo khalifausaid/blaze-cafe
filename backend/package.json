@@ -9,7 +9,7 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.0",
+    "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
     "cors": "latest",
     "dotenv": "latest",
@@ -24,8 +24,11 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.6",
-    "prisma": "^6.19.0",
+    "prisma": "^6.19.3",
     "tsx": "latest",
     "typescript": "latest"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.2"
   }
 }
