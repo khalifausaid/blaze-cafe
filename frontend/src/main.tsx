@@ -4,6 +4,7 @@ import App from './App';
 import Admin from './Admin';
 import Customer from './Customer';
 import Checkout from './Checkout';
+import Rider from './Rider';
 import './styles.css';
 
 const path = window.location.pathname;
@@ -16,6 +17,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <Customer />
     ) : path.startsWith('/checkout') ? (
       <Checkout />
+    ) : path.startsWith('/rider') ? (
+      <Rider />
     ) : (
       <App />
     )}

@@ -17,6 +17,8 @@ import {
   ShoppingBag,
   ChefHat,
   Truck,
+  KeyRound,
+  AlertTriangle,
 } from 'lucide-react';
 
 const API_URL =
@@ -98,6 +100,7 @@ type AdminOrder = {
   }[];
     deliveryAssignment: {
     status: string;
+    assignedAt: string;
     rider: {
       id: string;
       vehicleType: string | null;
@@ -211,6 +214,7 @@ const [newRider, setNewRider] = useState({
   phone: '',
   vehicleType: '',
   vehicleNumber: '',
+  password: '',
 });
 
 const [selectedRiders, setSelectedRiders] = useState<Record<string, string>>({});
@@ -363,6 +367,7 @@ async function createRider(event: FormEvent<HTMLFormElement>) {
       phone: '',
       vehicleType: '',
       vehicleNumber: '',
+      password: '',
     });
 
     await loadRiders();
@@ -372,6 +377,27 @@ async function createRider(event: FormEvent<HTMLFormElement>) {
     );
   } finally {
     setRiderSaving(false);
+  }
+}
+
+async function resetRiderPassword(riderId: string) {
+  const password = window.prompt('Set a temporary rider password (at least 8 characters):');
+  if (password === null) return;
+  try {
+    const data = await apiRequest(`/admin/riders/${riderId}/password`, { method: 'PATCH', body: JSON.stringify({ password }) });
+    setSuccess(data.message || 'Rider password updated.');
+  } catch (err) {
+    setError(err instanceof Error ? err.message : 'Unable to update rider password.');
+  }
+}
+
+async function clearRiderAlert(orderId: string) {
+  try {
+    const data = await apiRequest(`/admin/orders/${orderId}/rider-alert`, { method: 'PATCH' });
+    setSuccess(data.message || 'Rider alert cleared.');
+    await loadOrders();
+  } catch (err) {
+    setError(err instanceof Error ? err.message : 'Unable to clear rider alert.');
   }
 }
 
@@ -1729,6 +1755,14 @@ const kitchenReadyOrders = orders.filter(
       </button>
     </div>
 
+    {orders.filter(order => order.statusHistory.find(entry => entry.note === 'RIDER_ALERT:open' || entry.note === 'RIDER_ALERT:resolved')?.note === 'RIDER_ALERT:open').map(order => (
+      <div className="rider-admin-alert" key={`rider-alert-${order.id}`}>
+        <AlertTriangle size={18} />
+        <span>No available online rider for order <strong>#{order.orderNumber}</strong>. The system will retry when an eligible rider becomes available.</span>
+        <button type="button" onClick={() => void clearRiderAlert(order.id)}>Clear alert</button>
+      </div>
+    ))}
+
     {/* DELIVERY STATISTICS */}
     <div className="delivery-stats">
       <div className="delivery-stat-card">
@@ -1865,6 +1899,11 @@ const kitchenReadyOrders = orders.filter(
           />
         </label>
 
+        <label>
+          Temporary Password *
+          <input type="password" minLength={8} value={newRider.password} onChange={e => setNewRider({ ...newRider, password: e.target.value })} required autoComplete="new-password" />
+        </label>
+
         <button
           type="submit"
           className="delivery-submit-button"
@@ -1938,6 +1977,10 @@ const kitchenReadyOrders = orders.filter(
                   {rider.vehicleNumber || 'Not specified'}
                 </p>
               </div>
+
+              <button type="button" className="rider-password-reset" onClick={() => void resetRiderPassword(rider.id)}>
+                <KeyRound size={15} /> Set or reset rider password
+              </button>
             </article>
           ))}
 
@@ -2011,7 +2054,11 @@ const kitchenReadyOrders = orders.filter(
                   </p>
                 </div>
 
-                <div className="delivery-assign-row">
+                {order.deliveryAssignment?.status === 'ASSIGNED' ? (
+                  <div className="delivery-assignment-pending">
+                    Offer sent to {order.deliveryAssignment.rider.user.fullName}. They have 60 seconds to accept; the system will try another available rider if they decline or time out.
+                  </div>
+                ) : <div className="delivery-assign-row">
                   <select
                     value={selectedRiders[order.id] || ''}
                     onChange={e =>
@@ -2049,7 +2096,7 @@ const kitchenReadyOrders = orders.filter(
                       ? 'Assigning...'
                       : 'Assign Rider'}
                   </button>
-                </div>
+                </div>}
               </article>
             ))}
 

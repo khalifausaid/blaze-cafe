@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import { prisma } from './lib/prisma.js';
 
 const router = Router();
@@ -845,17 +846,18 @@ router.get('/riders', requireAdmin, async (_req, res) => {
 
 router.post('/riders', requireAdmin, async (req, res) => {
   try {
-    const { fullName, email, phone, vehicleType, vehicleNumber } = req.body;
+    const { fullName, email, phone, vehicleType, vehicleNumber, password } = req.body;
 
     if (
       typeof fullName !== 'string' ||
       !fullName.trim() ||
       typeof email !== 'string' ||
-      !email.trim()
+      !email.trim() ||
+      typeof password !== 'string' || password.length < 8
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Rider name and email are required.',
+        message: 'Rider name, email, and a password of at least 8 characters are required.',
       });
     }
 
@@ -883,7 +885,7 @@ router.post('/riders', requireAdmin, async (req, res) => {
             typeof phone === 'string' && phone.trim()
               ? phone.trim()
               : null,
-          passwordHash: 'SIMULATED_RIDER_ACCOUNT',
+          passwordHash: await bcrypt.hash(password, 12),
           role: 'RIDER',
         },
       });
@@ -928,6 +930,35 @@ router.post('/riders', requireAdmin, async (req, res) => {
   }
 });
 
+router.patch('/riders/:id/password', requireAdmin, async (req, res) => {
+  const riderId = getStringParam(req.params.id);
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!riderId || password.length < 8) return res.status(400).json({ success: false, message: 'Use a password with at least 8 characters.' });
+  try {
+    const rider = await prisma.deliveryRider.findUnique({ where: { id: riderId }, select: { userId: true } });
+    if (!rider) return res.status(404).json({ success: false, message: 'Rider not found.' });
+    await prisma.user.update({ where: { id: rider.userId }, data: { passwordHash: await bcrypt.hash(password, 12) } });
+    return res.json({ success: true, message: 'Rider password updated.' });
+  } catch (error) {
+    console.error('Update rider password error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to update rider password.' });
+  }
+});
+
+router.patch('/orders/:id/rider-alert', requireAdmin, async (req, res) => {
+  const orderId = getStringParam(req.params.id);
+  if (!orderId) return res.status(400).json({ success: false, message: 'Invalid order ID.' });
+  try {
+    const order = await prisma.order.findUnique({ where: { id: orderId }, select: { id: true, status: true } });
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found.' });
+    await prisma.orderStatusHistory.create({ data: { orderId, status: order.status, note: 'RIDER_ALERT:resolved' } });
+    return res.json({ success: true, message: 'Rider alert cleared.' });
+  } catch (error) {
+    console.error('Clear rider alert error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to clear rider alert.' });
+  }
+});
+
 // ==========================================
 // DELIVERY: ASSIGN RIDER TO ORDER
 // ==========================================
@@ -960,7 +991,7 @@ router.post('/orders/:id/assign-rider', requireAdmin, async (req, res) => {
         throw new Error('ORDER_NOT_READY');
       }
 
-      if (order.deliveryAssignment) {
+      if (order.deliveryAssignment && order.deliveryAssignment.status !== 'CANCELLED') {
         throw new Error('RIDER_ALREADY_ASSIGNED');
       }
 
@@ -991,36 +1022,20 @@ router.post('/orders/:id/assign-rider', requireAdmin, async (req, res) => {
         throw new Error('RIDER_BUSY');
       }
 
-      const assignment = await tx.deliveryAssignment.create({
-        data: {
-          orderId,
-          riderId: rider.id,
-          status: 'ASSIGNED',
-        },
-        include: {
-          rider: {
-            include: {
-              user: {
-                select: {
-                  fullName: true,
-                  phone: true,
-                },
-              },
-            },
-          },
-        },
-      });
-
-      await tx.order.update({
-        where: { id: orderId },
-        data: { status: 'RIDER_ASSIGNED' },
-      });
+      const assignment = order.deliveryAssignment
+        ? await tx.deliveryAssignment.update({
+            where: { id: order.deliveryAssignment.id },
+            data: { riderId: rider.id, status: 'ASSIGNED', assignedAt: new Date(), pickedUpAt: null, deliveredAt: null },
+          })
+        : await tx.deliveryAssignment.create({
+            data: { orderId, riderId: rider.id, status: 'ASSIGNED' },
+          });
 
       await tx.orderStatusHistory.create({
         data: {
           orderId,
-          status: 'RIDER_ASSIGNED',
-          note: `Rider ${assignment.rider.user.fullName} assigned to delivery.`,
+          status: 'READY',
+          note: `RIDER_OFFER:${rider.id}:sent`,
         },
       });
 

@@ -4549,6 +4549,37 @@ input:focus-visible {
   box-sizing: border-box;
 }
 
+.rider-shell { max-width: 900px; margin: 0 auto; padding: 32px 18px 70px; color: #f7eee7; }
+.rider-login, .rider-card { background: #211b18; border: 1px solid #49382e; border-radius: 16px; padding: 24px; }
+.rider-login { max-width: 420px; margin: 8vh auto; display: grid; gap: 14px; }
+.rider-login h1, .rider-login p { margin: 0; }
+.rider-login label { display: grid; gap: 6px; }
+.rider-login input { padding: 12px; border-radius: 8px; border: 1px solid #705848; background: #15110f; color: white; }
+.rider-login button, .rider-heading button, .rider-actions button, .rider-admin-alert button, .rider-password-reset { border: 0; border-radius: 8px; padding: 10px 14px; background: #e85b24; color: white; font-weight: 700; cursor: pointer; }
+.rider-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.rider-heading > div { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.rider-heading h1 { margin: 0; }
+.rider-heading button { display: flex; align-items: center; gap: 7px; }
+.rider-card { margin: 14px 0; }
+.rider-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rider-card-head h2 { margin: 0; }
+.rider-card-head span { color: #ffb07c; font-weight: 700; }
+.rider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.rider-actions strong { margin-right: auto; }
+.rider-actions button.secondary, .rider-heading button { background: #44352d; }
+.rider-error, .rider-admin-alert { color: #ffceb3; background: #49251a; border: 1px solid #b94d29; border-radius: 9px; padding: 12px 14px; margin: 12px 0; }
+.rider-admin-alert { display: flex; align-items: center; gap: 10px; }
+.rider-admin-alert span { flex: 1; }
+.rider-empty { padding: 25px; text-align: center; background: #211b18; border-radius: 12px; }
+.rider-password-reset { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; background: #44352d; }
+.delivery-assignment-pending { padding: 12px 14px; border: 1px solid #b96936; border-radius: 9px; color: #ffd1b3; background: #392319; }
+
+@media (max-width: 560px) {
+  .rider-heading { flex-wrap: wrap; }
+  .rider-heading > div { width: 100%; }
+  .rider-admin-alert { align-items: flex-start; flex-wrap: wrap; }
+}
+
 @media (max-width: 600px) {
   .delivery-location-fields {
     grid-template-columns: 1fr;

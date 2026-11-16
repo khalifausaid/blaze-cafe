@@ -1,0 +1,159 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { prisma } from './lib/prisma.js';
+
+const router = Router();
+const JWT_SECRET = process.env.JWT_SECRET ?? '';
+if (!JWT_SECRET) throw new Error('JWT_SECRET is missing from backend .env');
+
+type RiderRequest = Request & { riderId?: string };
+const activeStatuses = ['ASSIGNED', 'ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'] as const;
+const OFFER_NOTE = 'RIDER_OFFER:';
+const ALERT_NOTE = 'RIDER_ALERT:';
+
+function requireRider(req: RiderRequest, res: Response, next: NextFunction) {
+  const authorization = req.headers.authorization;
+  if (!authorization?.startsWith('Bearer ')) return res.status(401).json({ success: false, message: 'Rider sign-in required.' });
+  try {
+    const decoded = jwt.verify(authorization.slice(7), JWT_SECRET) as jwt.JwtPayload;
+    if (decoded.role !== 'RIDER' || typeof decoded.userId !== 'string') return res.status(403).json({ success: false, message: 'Rider access required.' });
+    req.riderId = decoded.userId;
+    next();
+  } catch {
+    return res.status(401).json({ success: false, message: 'Your session is invalid or expired. Please sign in again.' });
+  }
+}
+
+router.post('/login', async (req, res) => {
+  try {
+    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const user = email ? await prisma.user.findUnique({ where: { email }, include: { riderProfile: true } }) : null;
+    if (!user || user.role !== 'RIDER' || !user.isActive || !user.riderProfile?.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
+      return res.status(401).json({ success: false, message: 'Incorrect email or password.' });
+    }
+    const token = jwt.sign({ userId: user.id, role: 'RIDER' }, JWT_SECRET, { expiresIn: '7d' });
+    return res.json({ success: true, token, rider: { id: user.riderProfile.id, fullName: user.fullName, email: user.email } });
+  } catch (error) {
+    console.error('Rider login error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to sign in.' });
+  }
+});
+
+router.get('/assignments', requireRider, async (req: RiderRequest, res) => {
+  try {
+    const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });
+    if (!rider) return res.status(404).json({ success: false, message: 'Rider profile not found.' });
+    const assignments = await prisma.deliveryAssignment.findMany({
+      where: { riderId: rider.id, status: { in: [...activeStatuses] } },
+      include: { order: { include: { customer: { select: { fullName: true, phone: true } }, items: true, address: true } } },
+      orderBy: { assignedAt: 'desc' },
+    });
+    return res.json({ success: true, assignments });
+  } catch (error) {
+    console.error('Rider assignments error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to load assignments.' });
+  }
+});
+
+router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, res) => {
+  const response = req.body.response;
+  const assignmentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
+  if (!['ACCEPT', 'REJECT'].includes(response)) return res.status(400).json({ success: false, message: 'Choose accept or reject.' });
+  try {
+    const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });
+    if (!rider) return res.status(404).json({ success: false, message: 'Rider profile not found.' });
+    const result = await prisma.$transaction(async (tx) => {
+      const assignment = await tx.deliveryAssignment.findUnique({ where: { id: assignmentId }, include: { order: true } });
+      if (!assignment || assignment.riderId !== rider.id) throw new Error('ASSIGNMENT_NOT_FOUND');
+      if (assignment.status !== 'ASSIGNED') throw new Error('OFFER_EXPIRED');
+      if (Date.now() - assignment.assignedAt.getTime() >= 60_000) throw new Error('OFFER_EXPIRED');
+      if (response === 'ACCEPT') {
+        await tx.deliveryAssignment.update({ where: { id: assignment.id }, data: { status: 'ACCEPTED' } });
+        await tx.order.update({ where: { id: assignment.orderId }, data: { status: 'RIDER_ASSIGNED' } });
+        await tx.orderStatusHistory.create({ data: { orderId: assignment.orderId, status: 'RIDER_ASSIGNED', note: `Rider ${rider.id} accepted the delivery offer.` } });
+        return 'ACCEPTED';
+      }
+      await tx.orderStatusHistory.create({ data: { orderId: assignment.orderId, status: 'READY', note: `${OFFER_NOTE}${rider.id}:rejected` } });
+      await tx.deliveryAssignment.update({ where: { id: assignment.id }, data: { status: 'CANCELLED' } });
+      return 'REJECTED';
+    }, { isolationLevel: 'Serializable' });
+    if (result === 'REJECTED') await processReadyDeliveries();
+    return res.json({ success: true, status: result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message === 'ASSIGNMENT_NOT_FOUND') return res.status(404).json({ success: false, message: 'Assignment not found.' });
+    if (message === 'OFFER_EXPIRED') {
+      await processReadyDeliveries();
+      return res.status(409).json({ success: false, message: 'This offer has expired.' });
+    }
+    console.error('Rider response error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to respond to offer.' });
+  }
+});
+
+router.patch('/assignments/:id/status', requireRider, async (req: RiderRequest, res) => {
+  const assignmentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
+  const transitions: Record<string, string[]> = { ACCEPTED: ['AT_RESTAURANT'], AT_RESTAURANT: ['PICKED_UP'], PICKED_UP: ['OUT_FOR_DELIVERY'], OUT_FOR_DELIVERY: ['DELIVERED'] };
+  const status = req.body.status;
+  if (typeof status !== 'string') return res.status(400).json({ success: false, message: 'Invalid delivery status.' });
+  try {
+    const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });
+    const result = await prisma.$transaction(async (tx) => {
+      const assignment = await tx.deliveryAssignment.findUnique({ where: { id: assignmentId } });
+      if (!rider || !assignment || assignment.riderId !== rider.id) throw new Error('ASSIGNMENT_NOT_FOUND');
+      if (!transitions[assignment.status]?.includes(status)) throw new Error('INVALID_TRANSITION');
+      const updated = await tx.deliveryAssignment.update({ where: { id: assignment.id }, data: { status: status as any, ...(status === 'PICKED_UP' ? { pickedUpAt: new Date() } : {}), ...(status === 'DELIVERED' ? { deliveredAt: new Date() } : {}) } });
+      const orderStatus: Record<string, string> = { PICKED_UP: 'PICKED_UP', OUT_FOR_DELIVERY: 'OUT_FOR_DELIVERY', DELIVERED: 'DELIVERED' };
+      if (orderStatus[status]) {
+        await tx.order.update({ where: { id: assignment.orderId }, data: { status: orderStatus[status] as any } });
+        await tx.orderStatusHistory.create({ data: { orderId: assignment.orderId, status: orderStatus[status] as any, note: `Rider updated delivery status to ${status}.` } });
+      }
+      return updated;
+    });
+    return res.json({ success: true, assignment: result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message === 'ASSIGNMENT_NOT_FOUND') return res.status(404).json({ success: false, message: 'Assignment not found.' });
+    if (message === 'INVALID_TRANSITION') return res.status(400).json({ success: false, message: 'That delivery status transition is not allowed.' });
+    console.error('Rider delivery update error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to update delivery.' });
+  }
+});
+
+export async function processReadyDeliveries() {
+  const readyOrders = await prisma.order.findMany({ where: { orderType: 'DELIVERY', status: 'READY' }, include: { deliveryAssignment: true, statusHistory: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'asc' } });
+  for (const order of readyOrders) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        let offerExpired = false;
+        const current = await tx.deliveryAssignment.findUnique({ where: { orderId: order.id } });
+        if (current && current.status !== 'CANCELLED') {
+          if (current.status !== 'ASSIGNED' || Date.now() - current.assignedAt.getTime() < 60_000) return;
+          offerExpired = true;
+          await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'READY', note: `${OFFER_NOTE}${current.riderId}:timeout` } });
+          await tx.deliveryAssignment.update({ where: { id: current.id }, data: { status: 'CANCELLED' } });
+        }
+        const history = await tx.orderStatusHistory.findMany({ where: { orderId: order.id }, orderBy: { createdAt: 'asc' } });
+        const tried = new Set(history.filter((entry) => entry.note?.startsWith(OFFER_NOTE)).map((entry) => entry.note!.slice(OFFER_NOTE.length).split(':')[0]));
+        const busy = await tx.deliveryAssignment.findMany({ where: { status: { in: [...activeStatuses] } }, select: { riderId: true } });
+        const rider = await tx.deliveryRider.findFirst({ where: { isActive: true, isOnline: true, id: { notIn: [...tried] }, ...(busy.length ? { NOT: { id: { in: busy.map((item) => item.riderId) } } } : {}) }, orderBy: { createdAt: 'asc' } });
+        if (!rider) {
+          const lastAlert = history.filter((entry) => entry.note === `${ALERT_NOTE}open` || entry.note === `${ALERT_NOTE}resolved`).at(-1);
+          if (lastAlert?.note !== `${ALERT_NOTE}open` && (!lastAlert || offerExpired)) await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'READY', note: `${ALERT_NOTE}open` } });
+          return;
+        }
+        if (current) await tx.deliveryAssignment.update({ where: { id: current.id }, data: { riderId: rider.id, status: 'ASSIGNED', assignedAt: new Date(), pickedUpAt: null, deliveredAt: null } });
+        else await tx.deliveryAssignment.create({ data: { orderId: order.id, riderId: rider.id, status: 'ASSIGNED' } });
+        await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${OFFER_NOTE}${rider.id}:sent` } });
+        const lastAlert = history.filter((entry) => entry.note === `${ALERT_NOTE}open` || entry.note === `${ALERT_NOTE}resolved`).at(-1);
+        if (lastAlert?.note === `${ALERT_NOTE}open`) await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${ALERT_NOTE}resolved` } });
+      }, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (!(error && typeof error === 'object' && 'code' in error && error.code === 'P2034')) console.error('Automatic rider assignment error:', error);
+    }
+  }
+}
+
+export default router;

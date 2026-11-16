@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import adminRouter from './admin.js';
+import riderRouter, { processReadyDeliveries } from './rider.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
@@ -27,6 +28,7 @@ app.use('/uploads', express.static(path.resolve('uploads')));
 // 4. API routers
 app.use('/api/customer', customerRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/rider', riderRouter);
 
 // GET: Products
 app.get('/api/products', async (req, res) => {
@@ -106,5 +108,9 @@ app.get('/api/categories', async (_req, res) => {
 
 // Start server
 app.listen(PORT, () => {
+  void processReadyDeliveries().catch((error) => console.error('Initial rider assignment scan failed:', error));
+  setInterval(() => {
+    void processReadyDeliveries().catch((error) => console.error('Rider assignment scan failed:', error));
+  }, 5_000);
   console.log(`🔥 BLAZE CAFE API running at http://localhost:${PORT}`);
 });
