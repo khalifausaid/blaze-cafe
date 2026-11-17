@@ -289,19 +289,19 @@ const [selectedRiders, setSelectedRiders] = useState<Record<string, string>>({})
     }
   }
 
-  async function loadOrders() {
-  setOrdersLoading(true);
-  setError('');
+  async function loadOrders(silent = false) {
+  if (!silent) {
+    setOrdersLoading(true);
+    setError('');
+  }
 
   try {
     const data = await apiRequest('/admin/orders');
     setOrders(data.orders || []);
   } catch (err) {
-    setError(
-      err instanceof Error ? err.message : 'Unable to load orders.'
-    );
+    if (!silent) setError(err instanceof Error ? err.message : 'Unable to load orders.');
   } finally {
-    setOrdersLoading(false);
+    if (!silent) setOrdersLoading(false);
   }
 }
 
@@ -330,18 +330,16 @@ async function updateOrderStatus(orderId: string, status: string) {
   }
 }
 // LOAD DELIVERY RIDERS
-async function loadRiders() {
-  setRidersLoading(true);
+  async function loadRiders(silent = false) {
+  if (!silent) setRidersLoading(true);
 
   try {
     const data = await apiRequest('/admin/riders');
     setRiders(data.riders || []);
   } catch (err) {
-    setError(
-      err instanceof Error ? err.message : 'Unable to load riders.'
-    );
+    if (!silent) setError(err instanceof Error ? err.message : 'Unable to load riders.');
   } finally {
-    setRidersLoading(false);
+    if (!silent) setRidersLoading(false);
   }
 }
 
@@ -466,6 +464,7 @@ async function updateDeliveryProgress(
         ? err.message
         : 'Unable to update delivery status.'
     );
+    await Promise.all([loadOrders(true), loadRiders(true)]);
   }
 }
 // UPDATE SIMULATED RIDER LOCATION
@@ -577,6 +576,11 @@ async function updateRiderLocation(orderId: string) {
 
   void loadOrders();
   void loadRiders();
+  const refreshTimer = window.setInterval(() => {
+    void loadOrders(true);
+    void loadRiders(true);
+  }, 5000);
+  return () => window.clearInterval(refreshTimer);
 }, [token, activePage]);
   useEffect(() => {
   if (!token || activePage !== 'kitchen') {

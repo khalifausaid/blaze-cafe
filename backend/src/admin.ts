@@ -1125,6 +1125,13 @@ router.patch('/orders/:id/delivery-status', requireAdmin, async (req, res) => {
         throw new Error('ASSIGNMENT_NOT_FOUND');
       }
 
+      // The rider portal may have already applied this same status while the
+      // admin panel still shows its previous snapshot. Treat duplicate clicks
+      // as successful and let the panel refresh to the current assignment.
+      if (assignment.status === status) {
+        return assignment;
+      }
+
       const transitions: Record<string, string[]> = {
         ASSIGNED: ['ACCEPTED'],
         ACCEPTED: ['AT_RESTAURANT'],
