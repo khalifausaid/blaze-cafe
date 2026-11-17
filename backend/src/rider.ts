@@ -34,10 +34,22 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Incorrect email or password.' });
     }
     const token = jwt.sign({ userId: user.id, role: 'RIDER' }, JWT_SECRET, { expiresIn: '7d' });
-    return res.json({ success: true, token, rider: { id: user.riderProfile.id, fullName: user.fullName, email: user.email } });
+    return res.json({ success: true, token, rider: { id: user.riderProfile.id, fullName: user.fullName, email: user.email, isOnline: user.riderProfile.isOnline } });
   } catch (error) {
     console.error('Rider login error:', error);
     return res.status(500).json({ success: false, message: 'Unable to sign in.' });
+  }
+});
+
+router.patch('/availability', requireRider, async (req: RiderRequest, res) => {
+  if (typeof req.body.isOnline !== 'boolean') return res.status(400).json({ success: false, message: 'Availability must be online or offline.' });
+  try {
+    const rider = await prisma.deliveryRider.update({ where: { userId: req.riderId }, data: { isOnline: req.body.isOnline }, select: { isOnline: true } });
+    if (rider.isOnline) await processReadyDeliveries();
+    return res.json({ success: true, isOnline: rider.isOnline });
+  } catch (error) {
+    console.error('Rider availability update error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to update availability.' });
   }
 });
 
@@ -50,7 +62,7 @@ router.get('/assignments', requireRider, async (req: RiderRequest, res) => {
       include: { order: { include: { customer: { select: { fullName: true, phone: true } }, items: true, address: true } } },
       orderBy: { assignedAt: 'desc' },
     });
-    return res.json({ success: true, assignments });
+    return res.json({ success: true, assignments, isOnline: rider.isOnline });
   } catch (error) {
     console.error('Rider assignments error:', error);
     return res.status(500).json({ success: false, message: 'Unable to load assignments.' });
@@ -67,6 +79,7 @@ router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, 
     const result = await prisma.$transaction(async (tx) => {
       const assignment = await tx.deliveryAssignment.findUnique({ where: { id: assignmentId }, include: { order: true } });
       if (!assignment || assignment.riderId !== rider.id) throw new Error('ASSIGNMENT_NOT_FOUND');
+      if (response === 'ACCEPT' && !rider.isOnline) throw new Error('RIDER_OFFLINE');
       if (assignment.status !== 'ASSIGNED') throw new Error('OFFER_EXPIRED');
       if (Date.now() - assignment.assignedAt.getTime() >= 60_000) throw new Error('OFFER_EXPIRED');
       if (response === 'ACCEPT') {
@@ -84,6 +97,7 @@ router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, 
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message === 'ASSIGNMENT_NOT_FOUND') return res.status(404).json({ success: false, message: 'Assignment not found.' });
+    if (message === 'RIDER_OFFLINE') return res.status(409).json({ success: false, message: 'Go online before accepting a delivery offer.' });
     if (message === 'OFFER_EXPIRED') {
       await processReadyDeliveries();
       return res.status(409).json({ success: false, message: 'This offer has expired.' });

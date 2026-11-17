@@ -4560,6 +4560,7 @@ input:focus-visible {
 .rider-heading > div { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .rider-heading h1 { margin: 0; }
 .rider-heading button { display: flex; align-items: center; gap: 7px; }
+.rider-heading button.rider-online { background: #287249; }
 .rider-card { margin: 14px 0; }
 .rider-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .rider-card-head h2 { margin: 0; }
