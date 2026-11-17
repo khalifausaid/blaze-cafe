@@ -860,6 +860,7 @@ const kitchenReadyOrders = orders.filter(
         </div>
 
         <div className="admin-nav">
+  <span className="admin-nav-label">WORKSPACE</span>
   <button
     className={`admin-nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
     onClick={() => setActivePage('dashboard')}
@@ -880,6 +881,8 @@ const kitchenReadyOrders = orders.filter(
   >
     <Layers size={18} /> Categories
   </button>
+
+  <span className="admin-nav-label admin-nav-label-operations">OPERATIONS</span>
   <button
   className={`admin-nav-item ${activePage === 'kitchen' ? 'active' : ''}`}
   onClick={() => {
@@ -950,20 +953,56 @@ const kitchenReadyOrders = orders.filter(
         {success && <div className="admin-success">{success}</div>}
 
         {activePage === 'dashboard' && (
-        <section className="admin-stats">
-          <div className="admin-stat-card">
-            <span>Total Products</span>
-            <strong>{products.length}</strong>
-          </div>
-          <div className="admin-stat-card">
-            <span>Available Items</span>
-            <strong>{products.filter((p) => p.isAvailable).length}</strong>
-          </div>
-          <div className="admin-stat-card">
-            <span>Out of Stock</span>
-            <strong>{products.filter((p) => !p.isAvailable).length}</strong>
-          </div>
-        </section>
+        <div className="admin-dashboard">
+          <section className="admin-welcome-panel">
+            <div className="admin-welcome-copy">
+              <span className="admin-welcome-kicker">BLAZE CAFE · DAILY OVERVIEW</span>
+              <h2>Your cafe, at a glance.</h2>
+              <p>Keep the menu fresh and service moving from one place.</p>
+            </div>
+            <div className="admin-welcome-mark"><Flame size={32} /></div>
+          </section>
+          <section className="admin-stats">
+            <div className="admin-stat-card admin-stat-products">
+              <span>Total Products</span>
+              <strong>{products.length}</strong>
+              <small>Items in your menu</small>
+            </div>
+            <div className="admin-stat-card admin-stat-available">
+              <span>Available Items</span>
+              <strong>{products.filter((p) => p.isAvailable).length}</strong>
+              <small>Ready for customers</small>
+            </div>
+            <div className="admin-stat-card admin-stat-stock">
+              <span>Out of Stock</span>
+              <strong>{products.filter((p) => !p.isAvailable).length}</strong>
+              <small>Need your attention</small>
+            </div>
+          </section>
+          <section className="admin-quick-actions">
+            <div className="admin-quick-heading">
+              <span className="admin-eyebrow">JUMP BACK IN</span>
+              <h2>Daily operations</h2>
+            </div>
+            <div className="admin-quick-grid">
+              <button onClick={() => setActivePage('menu')}>
+                <span className="admin-quick-icon"><Utensils size={19} /></span>
+                <span><strong>Update your menu</strong><small>Manage dishes and availability</small></span>
+                <span className="admin-quick-arrow">↗</span>
+              </button>
+              <button onClick={() => { setActivePage('kitchen'); void loadOrders(); }}>
+                <span className="admin-quick-icon"><ChefHat size={19} /></span>
+                <span><strong>Kitchen display</strong><small>Review orders in preparation</small></span>
+                <span className="admin-quick-arrow">↗</span>
+              </button>
+              <button onClick={() => { setActivePage('orders'); void loadOrders(); }}>
+                <span className="admin-quick-icon"><ShoppingBag size={19} /></span>
+                <span><strong>Manage orders</strong><small>Check customer order status</small></span>
+                <span className="admin-quick-arrow">↗</span>
+              </button>
+            </div>
+          </section>
+        </div>
         )}
 
         {activePage === 'menu' && (
