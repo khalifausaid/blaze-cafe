@@ -202,6 +202,11 @@ function App() {
           </span>
         </a>
 
+        <nav className="top-nav" aria-label="Main navigation">
+          <a href="#menu">Menu</a>
+          <a href="#about">Our vibe</a>
+        </nav>
+
         <div className="header-right">
           <button
   className="theme-toggle"
@@ -239,34 +244,49 @@ function App() {
         <section className="hero">
           <div className="hero-content">
             <span className="hero-label">
-              <Flame size={15} /> FRESH • HOT • DELICIOUS
+              <Flame size={15} /> A LITTLE FIRE. A LOT OF FLAVOUR.
             </span>
 
             <h1>
-              GOOD FOOD.
+              BIG FLAVOUR.
               <br />
-              <span>GREAT MOOD.</span>
+              <span>ZERO BORING.</span>
             </h1>
 
             <p>
-              Your cravings deserve something special.
-              Discover your favourites at BLAZE CAFE.
+              Meet your new favourite bite. Find something crave-worthy, add it
+              to your cart, and make today taste better.
             </p>
 
             <a href="#menu" className="hero-link">
-              EXPLORE MENU <span>→</span>
+              Find your flavour <span>↗</span>
             </a>
+
+            <div className="hero-proof" aria-label="Freshly prepared menu favourites">
+              <span className="hero-proof-icon"><Utensils size={16} /></span>
+              <span><strong>Made for the mood</strong><small>Freshly prepared favourites</small></span>
+            </div>
+          </div>
+
+          <div className="hero-visual" aria-label="A table full of delicious cafe favourites">
+            <div className="hero-photo" />
+            <div className="hero-sticker"><span>GOOD<br />MOOD</span><Flame size={18} /></div>
+            <div className="hero-caption"><span className="hero-caption-dot" /> Your next favourite is waiting</div>
           </div>
         </section>
+
+        <div className="flavour-strip" aria-label="BLAZE CAFE highlights">
+          <span>FRESHLY PREPARED</span><i>✳</i><span>BIG CRAVING ENERGY</span><i>✳</i><span>GOOD FOOD, YOUR WAY</span><i>✳</i><span>FRESHLY PREPARED</span>
+        </div>
 
         <section className="menu-section" id="menu">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">WHAT'S COOKING?</span>
-              <h2>Explore Our Menu</h2>
-              <p>Freshly prepared favourites, made for you.</p>
+              <span className="eyebrow">THE GOOD STUFF</span>
+              <h2>Find your next favourite.</h2>
+              <p>Freshly prepared, ready when the craving hits.</p>
             </div>
-            <Utensils size={34} className="heading-icon" />
+            <span className="menu-count-badge"><Flame size={17} /> Pick your mood</span>
           </div>
 
           <div className="menu-toolbar">
@@ -499,7 +519,7 @@ function App() {
         </div>
       )}
 
-      <footer className="footer">
+      <footer className="footer" id="about">
         <strong>BLAZE CAFE</strong>
         <p>Made with passion. Served with flavour.</p>
         <small>© {new Date().getFullYear()} BLAZE CAFE</small>
