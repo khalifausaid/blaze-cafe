@@ -351,6 +351,7 @@ function App() {
                 const price = Number(
                   product.discountedPrice ?? product.price
                 );
+                const quantity = cart[product.id]?.quantity ?? 0;
 
                 return (
                   <article className="product-card" key={product.id}>
@@ -401,14 +402,33 @@ function App() {
                           )}
                         </div>
 
-                        <button
-                          className="add-button"
-                          disabled={!product.isAvailable}
-                          onClick={() => addToCart(product)}
-                        >
-                          <Plus size={16} />
-                          {product.isAvailable ? 'Add' : 'Unavailable'}
-                        </button>
+                        {!product.isAvailable ? (
+                          <button className="add-button" disabled>
+                            Unavailable
+                          </button>
+                        ) : quantity > 0 ? (
+                          <div className="menu-quantity-control" aria-label={`${quantity} ${product.name} in cart`}>
+                            <button
+                              type="button"
+                              aria-label={`Remove one ${product.name} from cart`}
+                              onClick={() => changeQuantity(product.id, -1)}
+                            >
+                              <Minus size={16} />
+                            </button>
+                            <span aria-live="polite">{quantity}</span>
+                            <button
+                              type="button"
+                              aria-label={`Add one more ${product.name}`}
+                              onClick={() => changeQuantity(product.id, 1)}
+                            >
+                              <Plus size={16} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button className="add-button" onClick={() => addToCart(product)}>
+                            <Plus size={16} /> Add
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
