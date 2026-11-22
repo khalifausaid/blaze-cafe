@@ -5636,3 +5636,118 @@ html[data-motion="reduce"] *::after {
   .admin-quick-actions { padding: 17px; }
   .admin-products-section, .delivery-panel { padding: 17px; }
 }
+/* One consistent dark palette across the full admin workspace. */
+.admin-layout {
+  --admin-ink: #f6eee5;
+  --admin-muted: #c2b5c4;
+  --admin-canvas: #17141c;
+  --admin-paper: #211c27;
+  --admin-line: #493d4e;
+  --admin-plum: #211a29;
+  --admin-plum-soft: #34283a;
+  --admin-paprika: #f07858;
+  --admin-pistachio: #c9e79b;
+  color: var(--admin-ink);
+  background: var(--admin-canvas);
+}
+.admin-main { color: var(--admin-ink); background: var(--admin-canvas); }
+.admin-products-section, .delivery-panel, .admin-topbar, .admin-stat-card, .admin-quick-actions,
+.admin-product-card, .admin-order-card, .delivery-order-card,
+.delivery-rider-card, .delivery-stat-card, .admin-form-card,
+.admin-login-card, .admin-category-row, .admin-category-product,
+.admin-category-products {
+  color: var(--admin-ink);
+  border-color: var(--admin-line);
+  background-color: var(--admin-paper);
+}
+.admin-sidebar { background: var(--admin-plum); color: var(--admin-ink); }
+.admin-brand strong, .admin-topbar h1, .admin-welcome-copy h2,
+.admin-quick-heading h2, .admin-products-heading h2,
+.admin-form-card h3, .admin-product-heading h3,
+.admin-order-card strong, .delivery-panel-heading h3,
+.delivery-rider-info strong, .delivery-order-info strong { color: var(--admin-ink); }
+.admin-eyebrow, .admin-welcome-kicker { color: #f39a7d; }
+.admin-nav-label, .admin-brand small, .admin-stat-card small,
+.admin-quick-grid small, .admin-products-heading p,
+.admin-product-heading span, .admin-order-card small,
+.delivery-stat-card span, .delivery-stat-card small,
+.delivery-panel-heading p, .delivery-rider-info small,
+.delivery-rider-details, .delivery-order-info small,
+.admin-message, .admin-category-details p { color: var(--admin-muted); }
+.admin-refresh, .admin-quick-grid button, .admin-search,
+.admin-product-fields input, .admin-product-fields textarea,
+.admin-product-fields select, .admin-category-form input,
+.admin-category-form textarea, .admin-form-card input,
+.admin-form-card textarea, .admin-form-card select,
+.admin-login-card input, .delivery-form input, .delivery-form select,
+.delivery-form textarea, .delivery-location-fields input,
+.delivery-location-fields textarea, .admin-order-search input {
+  color: var(--admin-ink);
+  border-color: var(--admin-line);
+  background: #302a37;
+}
+.admin-refresh:hover, .admin-quick-grid button:hover,
+.admin-form-actions > button:first-child:not(.admin-save-button) {
+  color: var(--admin-ink);
+  border-color: #725a70;
+  background: #393140;
+}
+.admin-quick-icon { color: #ffc1aa; background: #49303a; }
+.admin-quick-grid button:nth-child(2) .admin-quick-icon { color: #d7efad; background: #34402f; }
+.admin-quick-grid button:nth-child(3) .admin-quick-icon { color: #dbc5ed; background: #3b3044; }
+.admin-quick-arrow { color: #c2b5c4; }
+.admin-add-button, .admin-save-button, .admin-primary-button,
+.delivery-submit-button {
+  color: #21171a;
+  background: #f07858;
+}
+.admin-add-button:hover, .admin-save-button:hover, .admin-primary-button:hover,
+.delivery-submit-button:hover { color: #21171a; background: #ff9474; }
+.admin-product-card, .admin-order-card, .delivery-order-card,
+.delivery-rider-card { background: #28222f; box-shadow: 0 7px 22px #08060c40; }
+.admin-product-card:hover, .admin-order-card:hover, .delivery-order-card:hover,
+.delivery-rider-card:hover { border-color: #725a70; box-shadow: 0 11px 28px #08060c55; }
+.admin-status.available, .delivery-rider-status.online,
+.admin-order-status.status-ready { color: #d9efb4; border-color: #526c3b; background: #303a2b; }
+.admin-status.unavailable, .delivery-rider-status.offline { color: #e0d2e1; border-color: #5a4b61; background: #382e3d; }
+.admin-order-status { color: #f8d59b; border-color: #68543a; background: #3c3228; }
+.admin-error, .rider-admin-alert { color: #ffc5b7; border-color: #7c443b; background: #422c31; }
+.admin-success { color: #d8edb9; border-color: #526c3b; background: #303a2b; }
+.delivery-assignment-pending { color: #f8d59b; border-color: #68543a; background: #3c3228; }
+.admin-login-page { background: radial-gradient(ellipse at 75% 18%, #48374c 0, transparent 35%), var(--admin-plum); }
+.admin-login-card { border-color: var(--admin-line); box-shadow: 0 26px 80px #09070d90; }
+.admin-form-card input::placeholder, .admin-form-card textarea::placeholder,
+.admin-login-card input::placeholder, .delivery-form input::placeholder { color: #c2b5c4; opacity: 1; }
+.admin-product-fields input:focus, .admin-product-fields textarea:focus,
+.admin-product-fields select:focus, .admin-category-form input:focus,
+.admin-category-form textarea:focus, .admin-form-card input:focus,
+.admin-form-card textarea:focus, .admin-form-card select:focus,
+.admin-login-card input:focus, .delivery-form input:focus,
+.delivery-form select:focus, .delivery-form textarea:focus {
+  border-color: #f07858;
+  outline: 3px solid #f0785840;
+}
+.admin-layout :disabled { opacity: .65; }
+
+@media (max-width: 900px) {
+  .admin-sidebar { width: 220px; }
+  .admin-quick-grid { grid-template-columns: 1fr; }
+  .admin-quick-grid button { padding: 12px; }
+}
+@media (max-width: 650px) {
+  .admin-sidebar { width: 100%; min-height: auto; padding: 16px; }
+  .admin-brand { margin: 0 4px 13px; }
+  .admin-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .admin-nav-label { grid-column: 1 / -1; margin: 8px 7px 1px; }
+  .admin-nav-label-operations { margin-top: 10px; }
+  .admin-nav-item, .admin-nav .admin-nav-item { min-height: 40px; padding: 0 9px; font-size: 11px; }
+  .admin-logout { margin: 12px 0 0; }
+  .admin-main { padding: 12px; }
+  .admin-topbar { min-height: 78px; padding: 15px; }
+  .admin-welcome-panel { min-height: 164px; padding: 23px 20px; }
+  .admin-welcome-mark { width: 52px; height: 52px; margin-right: 0; border-radius: 16px 16px 16px 5px; }
+  .admin-stats { grid-template-columns: 1fr; }
+  .admin-stat-card { min-height: 116px; }
+  .admin-quick-actions { padding: 17px; }
+  .admin-products-section, .delivery-panel { padding: 17px; }
+}
