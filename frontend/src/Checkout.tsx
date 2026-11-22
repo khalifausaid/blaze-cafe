@@ -380,13 +380,7 @@ export default function Checkout() {
 
             <button
   className="checkout-primary-button"
-  onClick={() => {
-    console.log('PLACE ORDER BUTTON CLICKED');
-    console.log('Cart items:', cart.length);
-    console.log('Customer logged in:', !!token);
-    console.log('Selected order type:', orderType);
-    placeOrder();
-  }}
+  onClick={placeOrder}
   disabled={loading}
 >
   {loading ? 'Placing order...' : 'Place my order'}

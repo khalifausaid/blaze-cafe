@@ -48,11 +48,6 @@ function getStringParam(
 }
 
 const JWT_SECRET: string = process.env.JWT_SECRET ?? '';
-
-if (!JWT_SECRET) {
-  throw new Error('JWT_SECRET is missing from backend .env');
-}
-
 if (!JWT_SECRET) {
   throw new Error('JWT_SECRET is missing from backend .env');
 }
@@ -1139,12 +1134,6 @@ router.patch('/orders/:id/delivery-status', requireAdmin, async (req, res) => {
         PICKED_UP: ['OUT_FOR_DELIVERY'],
         OUT_FOR_DELIVERY: ['DELIVERED'],
       };
-
-      console.log('DELIVERY STATUS DEBUG:', {
-      orderId,
-      assignmentStatus: assignment.status,
-      requestedStatus: status,
-      });
 
       if (!transitions[assignment.status]?.includes(status)) {
         throw new Error('INVALID_TRANSITION');

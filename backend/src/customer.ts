@@ -16,11 +16,6 @@ function getStringParam(
 }
 
 const JWT_SECRET: string = process.env.JWT_SECRET ?? '';
-
-if (!JWT_SECRET) {
-  throw new Error('JWT_SECRET is missing from backend .env');
-}
-
 if (!JWT_SECRET) {
   throw new Error('JWT_SECRET is missing from backend .env');
 }
@@ -834,7 +829,6 @@ router.get('/orders', requireCustomer, async (req, res) => {
 
 router.get('/orders/:id', requireCustomer, async (req, res) => {
   try {
-    const customerId = (req as any).user?.userId;
     const orderId = String(req.params.id);
 
     const order = await prisma.order.findFirst({

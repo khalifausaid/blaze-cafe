@@ -12,8 +12,6 @@ import {
   Plus,
   Trash2,
   Layers,
-  Upload,
-  Tags,
   ShoppingBag,
   ChefHat,
   Truck,

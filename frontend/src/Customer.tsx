@@ -143,7 +143,6 @@ export default function Customer() {
     });
 
     const data = await response.json();
-    console.log('BLAZE CUSTOMER ORDERS:', data.orders);
 
     if (response.status === 401) {
       logout();
@@ -215,8 +214,6 @@ export default function Customer() {
       });
 
       const data = await response.json();
-
-      console.log('BLAZE CUSTOMER ORDERS:', data.orders);
 
       if (!response.ok) {
         throw new Error(data.message || 'Unable to load orders.');

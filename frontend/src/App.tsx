@@ -208,28 +208,6 @@ function App() {
       return updated;
     });
   }
-  function goToCheckout() {
-  if (cartItems.length === 0) {
-    alert('Your cart is empty. Please add items first.');
-    return;
-  }
-
-  const checkoutItems = cartItems.map((item) => ({
-    productId: item.product.id,
-    name: item.product.name,
-    price: Number(
-      item.product.discountedPrice ?? item.product.price
-    ),
-    quantity: item.quantity,
-  }));
-
-  localStorage.setItem(
-    'blaze_checkout_cart',
-    JSON.stringify(checkoutItems)
-  );
-
-  window.location.href = '/checkout';
-}
 
   return (
     <div className={`app ${theme === 'light' ? 'theme-light' : ''}`} id="home">
