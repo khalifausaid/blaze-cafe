@@ -11,6 +11,13 @@ import {
   Sun,
   Moon,
   UserRound,
+  Menu as MenuIcon,
+  X,
+  Settings,
+  House,
+  Gift,
+  ArrowRight,
+  Sparkles,
 } from 'lucide-react';
 
 const API_URL =
@@ -46,7 +53,15 @@ function money(value: string | number) {
 }
 
 function App() {
-  const [theme, setTheme] = useState<'dark' | 'light'>('light');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
+    localStorage.getItem('blaze_theme') === 'dark' ? 'dark' : 'light'
+  );
+  const [reduceMotion, setReduceMotion] = useState(() => {
+    const savedPreference = localStorage.getItem('blaze_reduce_motion');
+    return savedPreference === null
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : savedPreference === 'true';
+  });
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [cart, setCart] = useState<Record<string, CartItem>>({});
@@ -54,8 +69,9 @@ function App() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [apiOnline, setApiOnline] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   async function loadMenu() {
     setLoading(true);
@@ -78,9 +94,7 @@ function App() {
       setCategories(
         Array.isArray(categoryData) ? categoryData : categoryData.categories || []
       );
-      setApiOnline(true);
     } catch (err) {
-      setApiOnline(false);
       setError(
         err instanceof Error ? err.message : 'Something went wrong.'
       );
@@ -92,6 +106,24 @@ function App() {
   useEffect(() => {
     loadMenu();
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem('blaze_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('blaze_reduce_motion', String(reduceMotion));
+    document.documentElement.dataset.motion = reduceMotion ? 'reduce' : 'full';
+  }, [reduceMotion]);
+
+  useEffect(() => {
+    if (!navigationOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNavigationOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [navigationOpen]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -106,6 +138,14 @@ function App() {
       return matchesSearch && matchesCategory;
     });
   }, [products, search, selectedCategory]);
+
+  const offerProducts = useMemo(
+    () => products.filter((product) =>
+      product.discountedPrice != null &&
+      Number(product.discountedPrice) < Number(product.price)
+    ).slice(0, 3),
+    [products]
+  );
 
   const cartItems = Object.values(cart);
 
@@ -192,8 +232,18 @@ function App() {
 }
 
   return (
-    <div className={`app ${theme === 'light' ? 'theme-light' : ''}`}>
+    <div className={`app ${theme === 'light' ? 'theme-light' : ''}`} id="home">
       <header className="topbar">
+        <button
+          className="menu-toggle"
+          type="button"
+          aria-label="Open cafe navigation"
+          aria-expanded={navigationOpen}
+          aria-controls="cafe-navigation"
+          onClick={() => setNavigationOpen(true)}
+        >
+          <MenuIcon size={21} />
+        </button>
         <a className="brand" href="#">
           <span className="brand-icon"><Flame size={27} /></span>
           <span>
@@ -202,33 +252,7 @@ function App() {
           </span>
         </a>
 
-        <nav className="top-nav" aria-label="Main navigation">
-          <a href="#menu">Menu</a>
-          <a href="#about">Our vibe</a>
-        </nav>
-
         <div className="header-right">
-          <button
-  className="theme-toggle"
-  onClick={() =>
-    setTheme((current) =>
-      current === 'dark' ? 'light' : 'dark'
-    )
-  }
-  aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-  title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
->
-  {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-  <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-</button>
-          <span className={`api-pill ${apiOnline ? 'online' : 'offline'}`}>
-            <span className="status-dot" />
-            {apiOnline ? 'Database Connected' : 'Database Offline'}
-          </span>
-<a href="/account" className="account-button">
-  <UserRound size={18} />
-  Account
-</a>
           <button
             className="cart-button"
             onClick={() => setCartOpen(!cartOpen)}
@@ -240,6 +264,58 @@ function App() {
         </div>
       </header>
 
+      {navigationOpen && (
+        <div className="site-navigation-layer">
+          <button
+            className="site-navigation-scrim"
+            aria-label="Close cafe navigation"
+            onClick={() => setNavigationOpen(false)}
+          />
+          <aside
+            className="site-navigation-drawer"
+            id="cafe-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cafe navigation"
+          >
+            <div className="site-drawer-heading">
+              <a className="brand" href="#home" onClick={() => setNavigationOpen(false)}>
+                <span className="brand-icon"><Flame size={22} /></span>
+                <span><strong>BLAZE</strong><small>CAFE</small></span>
+              </a>
+              <button type="button" autoFocus aria-label="Close navigation" onClick={() => setNavigationOpen(false)}><X size={20} /></button>
+            </div>
+            <span className="site-drawer-label">EXPLORE THE CAFE</span>
+            <nav className="site-drawer-nav" aria-label="Cafe sections">
+              <a href="#home" onClick={() => setNavigationOpen(false)}><House size={18} /> Home</a>
+              <a href="#menu" onClick={() => setNavigationOpen(false)}><Utensils size={18} /> Menu</a>
+              <a href="#offers" onClick={() => setNavigationOpen(false)}><Gift size={18} /> Offers & specials</a>
+              <a href="/account"><UserRound size={18} /> Account</a>
+              <button type="button" onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen}>
+                <Settings size={18} /> Settings <span className="site-nav-chevron">{settingsOpen ? '−' : '+'}</span>
+              </button>
+            </nav>
+            {settingsOpen && (
+              <section className="site-settings-panel" aria-label="Your settings">
+                <div>
+                  <strong>Appearance</strong>
+                  <small>Choose the look you prefer.</small>
+                  <div className="site-theme-options" role="group" aria-label="Color theme">
+                    <button type="button" className={theme === 'light' ? 'selected' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}><Sun size={15} /> Light</button>
+                    <button type="button" className={theme === 'dark' ? 'selected' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}><Moon size={15} /> Dark</button>
+                  </div>
+                </div>
+                <label className="site-motion-setting">
+                  <span><strong>Reduce motion</strong><small>Limit movement and animation.</small></span>
+                  <input type="checkbox" checked={reduceMotion} onChange={(event) => setReduceMotion(event.target.checked)} />
+                </label>
+              </section>
+            )}
+            <div className="site-drawer-note"><Sparkles size={16} /><span>Good food, made for your mood.</span></div>
+          </aside>
+        </div>
+      )}
+
       <main>
         <section className="hero">
           <div className="hero-content">
@@ -248,23 +324,23 @@ function App() {
             </span>
 
             <h1>
-              BIG FLAVOUR.
+              MADE WITH FIRE.
               <br />
-              <span>ZERO BORING.</span>
+              <span>FULL OF FLAVOUR.</span>
             </h1>
 
             <p>
-              Meet your new favourite bite. Find something crave-worthy, add it
-              to your cart, and make today taste better.
+              A neighbourhood cafe for bold bites, fresh favourites, and the little
+              moments that taste even better together.
             </p>
 
             <a href="#menu" className="hero-link">
-              Find your flavour <span>↗</span>
+              Explore the menu <span>↗</span>
             </a>
 
             <div className="hero-proof" aria-label="Freshly prepared menu favourites">
               <span className="hero-proof-icon"><Utensils size={16} /></span>
-              <span><strong>Made for the mood</strong><small>Freshly prepared favourites</small></span>
+              <span><strong>Made fresh at BLAZE</strong><small>Comfort food with a little extra fire</small></span>
             </div>
           </div>
 
@@ -275,9 +351,54 @@ function App() {
           </div>
         </section>
 
-        <div className="flavour-strip" aria-label="BLAZE CAFE highlights">
-          <span>FRESHLY PREPARED</span><i>✳</i><span>BIG CRAVING ENERGY</span><i>✳</i><span>GOOD FOOD, YOUR WAY</span><i>✳</i><span>FRESHLY PREPARED</span>
-        </div>
+        <section className="cafe-story-strip" aria-label="About BLAZE CAFE">
+          <span>THE COMFORT OF A CAFE</span><i>✳</i><span>THE BOLDNESS OF BLAZE</span><i>✳</i><span>FRESHLY PREPARED FAVOURITES</span>
+        </section>
+
+        <section className="offers-section" id="offers">
+          <div className="offers-heading">
+            <div>
+              <span className="eyebrow">A LITTLE SOMETHING EXTRA</span>
+              <h2>Today's specials.</h2>
+              <p>Real menu offers, straight from the kitchen.</p>
+            </div>
+            <a href="#menu" className="offers-menu-link">See the full menu <ArrowRight size={17} /></a>
+          </div>
+          {loading ? (
+            <div className="offers-loading">Checking the kitchen for today's specials…</div>
+          ) : offerProducts.length > 0 ? (
+            <div className="offer-grid">
+              {offerProducts.map((product) => {
+                const price = Number(product.discountedPrice);
+                const saving = Number(product.price) - price;
+                return (
+                  <article className="offer-card" key={product.id}>
+                    <div className="offer-image">
+                      {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <Utensils size={30} />}
+                      <span>₹{saving.toFixed(0)} OFF</span>
+                    </div>
+                    <div className="offer-card-copy">
+                      <small>{product.category?.name || 'BLAZE SPECIAL'}</small>
+                      <h3>{product.name}</h3>
+                      <p>{product.description || 'A freshly prepared cafe favourite.'}</p>
+                      <div><strong>{money(price)}</strong><del>{money(product.price)}</del>
+                        <button type="button" disabled={!product.isAvailable} onClick={() => addToCart(product)}>
+                          {product.isAvailable ? <><Plus size={15} /> Add</> : 'Unavailable'}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="offers-empty">
+              <span className="offers-empty-icon"><Gift size={22} /></span>
+              <div><strong>No marked specials today.</strong><p>There are plenty of cafe favourites waiting in the menu.</p></div>
+              <a href="#menu">Browse favourites <ArrowRight size={16} /></a>
+            </div>
+          )}
+        </section>
 
         <section className="menu-section" id="menu">
           <div className="section-heading">
