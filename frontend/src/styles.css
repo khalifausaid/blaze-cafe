@@ -637,6 +637,11 @@ input:focus-visible {
   font-size: 13px;
 }
 
+.cart-item-info .cart-item-unavailable,
+.cart-note-warning {
+  color: #ffc5b7;
+}
+
 .quantity-controls {
   display: flex;
   align-items: center;
@@ -659,6 +664,12 @@ input:focus-visible {
 .quantity-controls button:hover {
   background: var(--orange);
   color: #17120d;
+}
+
+.quantity-controls button:disabled,
+.checkout-button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
 }
 
 .remove-button {

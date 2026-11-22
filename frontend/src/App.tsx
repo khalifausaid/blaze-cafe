@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShoppingBag,
   Search,
@@ -39,6 +39,8 @@ type Product = {
   isVeg: boolean;
   isBestseller: boolean;
   isAvailable: boolean;
+  trackInventory: boolean;
+  stockQuantity: number;
   preparationTime?: number | null;
   category: Category;
 };
@@ -72,10 +74,16 @@ function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const menuRequestInFlight = useRef(false);
 
-  async function loadMenu() {
-    setLoading(true);
-    setError('');
+  const loadMenu = useCallback(async (showInitialLoading = false) => {
+    if (menuRequestInFlight.current) return;
+    menuRequestInFlight.current = true;
+
+    if (showInitialLoading) {
+      setLoading(true);
+      setError('');
+    }
 
     try {
       const [productResponse, categoryResponse] = await Promise.all([
@@ -89,23 +97,67 @@ function App() {
 
       const productData = await productResponse.json();
       const categoryData = await categoryResponse.json();
+      const menuProducts: Product[] = (productData.products || []).map(
+        (product: Product) => ({
+          ...product,
+          isAvailable:
+            product.isAvailable &&
+            (!product.trackInventory || Number(product.stockQuantity) > 0),
+        })
+      );
 
-      setProducts(productData.products || []);
+      setProducts(menuProducts);
       setCategories(
         Array.isArray(categoryData) ? categoryData : categoryData.categories || []
       );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Something went wrong.'
+      setError('');
+
+      const availabilityById = new Map(
+        menuProducts.map((product) => [product.id, product.isAvailable])
       );
+      setCart((current) => {
+        let changed = false;
+        const updated = { ...current };
+
+        for (const [productId, item] of Object.entries(current)) {
+          const isAvailable = availabilityById.get(productId) ?? false;
+          if (item.product.isAvailable === isAvailable) continue;
+
+          updated[productId] = {
+            ...item,
+            product: { ...item.product, isAvailable },
+          };
+          changed = true;
+        }
+
+        return changed ? updated : current;
+      });
+    } catch (err) {
+      if (showInitialLoading) {
+        setError(
+          err instanceof Error ? err.message : 'Something went wrong.'
+        );
+      }
     } finally {
-      setLoading(false);
+      menuRequestInFlight.current = false;
+      if (showInitialLoading) setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadMenu();
-  }, []);
+    void loadMenu(true);
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void loadMenu();
+    };
+    const refreshInterval = window.setInterval(refreshWhenVisible, 20_000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+
+    return () => {
+      window.clearInterval(refreshInterval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [loadMenu]);
 
   useEffect(() => {
     localStorage.setItem('blaze_theme', theme);
@@ -148,6 +200,9 @@ function App() {
   );
 
   const cartItems = Object.values(cart);
+  const hasUnavailableCartItems = cartItems.some(
+    (item) => !item.product.isAvailable
+  );
 
   const cartCount = cartItems.reduce(
     (total, item) => total + item.quantity,
@@ -181,7 +236,9 @@ function App() {
   function changeQuantity(productId: string, change: number) {
     setCart((current) => {
       const existing = current[productId];
-      if (!existing) return current;
+      if (!existing || (change > 0 && !existing.product.isAvailable)) {
+        return current;
+      }
 
       const nextQuantity = existing.quantity + change;
 
@@ -399,7 +456,7 @@ function App() {
               />
             </div>
 
-            <button className="refresh-button" onClick={loadMenu}>
+            <button className="refresh-button" onClick={() => void loadMenu()}>
               <RefreshCw size={16} /> Refresh menu
             </button>
           </div>
@@ -434,7 +491,7 @@ function App() {
           {!loading && error && (
             <div className="empty-state error-state">
               <p>{error}</p>
-              <button onClick={loadMenu}>Try again</button>
+              <button onClick={() => void loadMenu(true)}>Try again</button>
             </div>
           )}
 
@@ -570,6 +627,11 @@ function App() {
                             )
                           )}
                         </span>
+                        {!item.product.isAvailable && (
+                          <small className="cart-item-unavailable">
+                            Out of stock. Remove it before checkout.
+                          </small>
+                        )}
                       </div>
 
                       <div className="quantity-controls">
@@ -582,6 +644,8 @@ function App() {
                         </button>
                         <span>{item.quantity}</span>
                         <button
+                          type="button"
+                          disabled={!item.product.isAvailable}
                           onClick={() =>
                             changeQuantity(item.product.id, 1)
                           }
@@ -606,12 +670,15 @@ function App() {
                   <strong>{money(subtotal)}</strong>
                 </div>
 
-                <p className="cart-note">
-                  Delivery charges and taxes will be calculated at checkout.
+                <p className={`cart-note${hasUnavailableCartItems ? ' cart-note-warning' : ''}`}>
+                  {hasUnavailableCartItems
+                    ? 'Remove sold-out items before continuing to checkout.'
+                    : 'Delivery charges and taxes will be calculated at checkout.'}
                 </p>
 
                <button
                  className="checkout-button"
+                 disabled={hasUnavailableCartItems}
                  onClick={() => {
                    const checkoutItems = cartItems.map((item) => ({
                    productId: item.product.id,
@@ -630,7 +697,7 @@ function App() {
     window.location.href = '/checkout';
   }}
 >
-  Continue to Checkout
+  {hasUnavailableCartItems ? 'Remove sold-out items to continue' : 'Continue to Checkout'}
 </button>
               </>
             )}
