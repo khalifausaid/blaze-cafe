@@ -175,6 +175,7 @@ const [activePage, setActivePage] = useState<
   const [email, setEmail] = useState('admin@blazecafe.com');
   const [password, setPassword] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
+  const [selectedWeekOffset, setSelectedWeekOffset] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
@@ -824,10 +825,22 @@ const kitchenReadyOrders = orders.filter(
   const menuAvailability = products.length
     ? Math.round((availableProducts / products.length) * 100)
     : 0;
+  const currentWeekStart = new Date();
+  currentWeekStart.setHours(0, 0, 0, 0);
+  currentWeekStart.setDate(currentWeekStart.getDate() - ((currentWeekStart.getDay() + 6) % 7));
+  const selectedWeekStart = new Date(currentWeekStart);
+  selectedWeekStart.setDate(selectedWeekStart.getDate() - selectedWeekOffset * 7);
+  const weekOptions = Array.from({ length: 6 }, (_, offset) => {
+    const start = new Date(currentWeekStart);
+    start.setDate(start.getDate() - offset * 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const range = `${start.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${end.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+    return { offset, range };
+  });
   const orderActivity = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - (6 - index));
+    const date = new Date(selectedWeekStart);
+    date.setDate(date.getDate() + index);
     return {
       date,
       label: date.toLocaleDateString('en-IN', { weekday: 'short' }),
@@ -1023,11 +1036,27 @@ const kitchenReadyOrders = orders.filter(
               <div className="admin-analytics-heading">
                 <div>
                   <span className="admin-eyebrow">ORDER ACTIVITY</span>
-                  <h2>Orders this week</h2>
+                  <h2>{selectedWeekOffset === 0 ? 'Orders this week' : `Orders · ${weekOptions[selectedWeekOffset].range}`}</h2>
                 </div>
-                <span className="admin-chart-total">{orderActivity.reduce((total, day) => total + day.count, 0)} total</span>
+                <div className="admin-chart-controls">
+                  <label className="admin-week-picker">
+                    <span className="sr-only">Choose a week to view</span>
+                    <select
+                      value={selectedWeekOffset}
+                      onChange={(event) => setSelectedWeekOffset(Number(event.target.value))}
+                      aria-label="Choose a week to view"
+                    >
+                      {weekOptions.map((week) => (
+                        <option key={week.offset} value={week.offset}>
+                          {week.offset === 0 ? `This week · ${week.range}` : week.offset === 1 ? `Last week · ${week.range}` : `${week.offset} weeks ago · ${week.range}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span className="admin-chart-total">{orderActivity.reduce((total, day) => total + day.count, 0)} total</span>
+                </div>
               </div>
-              <svg className="admin-order-chart" viewBox="0 0 640 226" role="img" aria-label="Daily order counts for the last seven days">
+              <svg className="admin-order-chart" viewBox="0 0 640 226" role="img" aria-label={`Daily order counts for ${weekOptions[selectedWeekOffset].range}`}>
                 <defs>
                   <linearGradient id="admin-order-area" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#8bc7a4" stopOpacity=".24" />

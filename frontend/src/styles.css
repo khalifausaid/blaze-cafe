@@ -5870,3 +5870,58 @@ html[data-motion="reduce"] *::after {
   .admin-quick-actions { padding: 17px; }
   .admin-products-section, .delivery-panel { padding: 17px; }
 }
+
+/* Weekly dashboard controls and unified kitchen/delivery emerald surfaces */
+.admin-chart-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.admin-week-picker select { min-height: 32px; max-width: 100%; padding: 6px 28px 6px 9px; border: 1px solid #789a8460; border-radius: 7px; color: #e3eee7; background: #0b1a14; font: inherit; font-size: 10px; }
+.admin-week-picker select:focus-visible { outline: 2px solid #a9d9bd; outline-offset: 2px; }
+.admin-week-picker option { color: #e3eee7; background: #10211b; }
+.admin-products-section .admin-product-options { border-color: #d5e8dc1a; }
+.admin-products-section .admin-product-options label { color: #dce9e0; }
+.admin-products-section .admin-product-options input { accent-color: #9bd6b4; }
+.admin-products-section .admin-availability-button { border-color: #789a8460; color: #d7ebde; background: #1b3828; }
+.admin-products-section .admin-availability-button:hover { border-color: #9bd6b4; background: #244735; }
+.kitchen-section .kitchen-summary > div { border-color: #d5e8dc1a; color: #edf5ef; background: #14271fc9; box-shadow: 0 6px 18px #020a0728; }
+.kitchen-section .kitchen-summary span, .kitchen-section .kitchen-column-heading small, .kitchen-section .kitchen-order-top span, .kitchen-section .kitchen-order-footer > span:first-child { color: #b5c7bb; }
+.kitchen-section .kitchen-summary strong, .kitchen-section .kitchen-column-heading h3, .kitchen-section .kitchen-customer strong, .kitchen-section .kitchen-item { color: #edf5ef; }
+.kitchen-section .kitchen-board { gap: 12px; }
+.kitchen-section .kitchen-column { border-color: #d5e8dc1a; background: #0d1c16; }
+.kitchen-section .kitchen-column-heading { border-color: #d5e8dc1a; background: #12251c; }
+.kitchen-section .kitchen-column-heading > span { color: #e6f1e9; background: #263b2f; }
+.kitchen-section .kitchen-new { border-top-color: #edb869; }
+.kitchen-section .kitchen-preparing { border-top-color: #e8cf83; }
+.kitchen-section .kitchen-ready { border-top-color: #91d1a9; }
+.kitchen-section .kitchen-order-card { border-color: #d5e8dc1a; color: #e7f0e9; background: #14271f; box-shadow: 0 5px 16px #020a0728; }
+.kitchen-section .kitchen-order-top { border-color: #d5e8dc1a; }
+.kitchen-section .kitchen-order-top strong, .kitchen-section .kitchen-item strong { color: #b9e2c9; }
+.kitchen-section .kitchen-customer span, .kitchen-section .kitchen-items { color: #d9e8de; background: #1d3327; }
+.kitchen-section .kitchen-items h4 { color: #b5c7bb; }
+.kitchen-section .kitchen-instructions { border-color: #70613a; background: #302d1d; }
+.kitchen-section .kitchen-instructions strong, .kitchen-section .kitchen-instructions p { color: #f1e5b4; }
+.kitchen-section .kitchen-empty { color: #b5c7bb; }
+.kitchen-section .kitchen-order-footer button { border: 1px solid #b4e1c3; color: #10231a; background: #9bd6b4; }
+.kitchen-section .kitchen-order-footer button:hover { background: #b1e4c5; }
+.kitchen-section .kitchen-ready-label { border: 1px solid #6caa80; color: #d0f0d9 !important; background: #1b3828; }
+.kitchen-section .kitchen-live-indicator { color: #b6d8c2; }
+.delivery-section .delivery-stats { gap: 11px; }
+.delivery-section .delivery-stat-card { border-color: #d5e8dc1a; color: #e5eee8; background: #14271fc9; box-shadow: 0 6px 18px #020a0728; }
+.delivery-section .delivery-stat-card span, .delivery-section .delivery-stat-card small, .delivery-section .delivery-rider-details, .delivery-section .delivery-rider-info span, .delivery-section .delivery-order-info small { color: #b5c7bb; }
+.delivery-section .delivery-stat-card strong, .delivery-section .delivery-rider-info h4, .delivery-section .delivery-rider-details strong, .delivery-section .delivery-order-info strong { color: #edf5ef; }
+.delivery-section .delivery-panel-heading > span { color: #c5d8cb; }
+.delivery-section .delivery-empty { border-color: #60776a; color: #c1d0c6; background: #14271f; }
+.delivery-section .delivery-empty strong, .delivery-section .delivery-empty p { color: #e5eee8; }
+.delivery-section .delivery-order-top strong { color: #b9e2c9; }
+.delivery-section .delivery-order-top > span { color: #e9e9c6; background: #333b28; }
+.delivery-section .delivery-order-info, .delivery-section .delivery-location-panel { border-color: #d5e8dc1a; color: #e5eee8; background: #10211b; }
+.delivery-section .delivery-location-panel h4, .delivery-section .delivery-form label, .delivery-section .delivery-location-fields label { color: #dce9e0; }
+.delivery-section .delivery-rider-avatar { color: #b9e2c9; background: #254735; }
+.delivery-section .delivery-rider-status.online { border: 1px solid #83bc9952; color: #c6e9d2; background: #254735; }
+.delivery-section .delivery-rider-status.offline { border: 1px solid #66756a48; color: #d0d9d2; background: #26322b; }
+.delivery-section .rider-password-reset { border: 1px solid #789a8438; color: #dce9e0; background: #263b2f; }
+.delivery-section .delivery-assignment-pending { border-color: #80794a; color: #f1e5b4; background: #302d1d; }
+.delivery-section .delivery-assign-row select { border-color: #789a8438; color: #eaf3ed; background: #0b1a14; }
+.delivery-section .delivery-assign-row select:focus-visible, .delivery-section .delivery-form input:focus-visible, .delivery-section .delivery-form select:focus-visible, .delivery-section .delivery-location-fields input:focus-visible { outline: 2px solid #a9d9bd; outline-offset: 2px; }
+.delivery-section .delivery-submit-button, .delivery-section .admin-save-button { color: #10231a; background: #9bd6b4; }
+.delivery-section .delivery-submit-button:hover, .delivery-section .admin-save-button:hover { color: #10231a; background: #b1e4c5; }
+.delivery-section .rider-admin-alert button { border: 1px solid #ffd0c5; color: #351c19; background: #ffd0c5; }
+@media (max-width: 650px) { .admin-chart-controls { justify-content: flex-start; } .admin-week-picker select { max-width: min(100%, 250px); } }
