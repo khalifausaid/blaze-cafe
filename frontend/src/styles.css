@@ -5971,3 +5971,22 @@ html[data-motion="reduce"] *::after {
 .admin-orders-section .admin-order-history { border-color: #d5e8dc1a !important; color: #d3e1d8 !important; }
 .admin-orders-section .admin-order-history strong { color: #e5eee8 !important; }
 .admin-orders-section .admin-order-history small { color: #b5c7bb !important; }
+
+/* Category Management follows the same emerald admin theme */
+.admin-category-section .admin-category-form input { border-color: #789a8438; color: #eaf3ed; background: #0b1a14; }
+.admin-category-section .admin-category-form input::placeholder { color: #a1b2a7; opacity: 1; }
+.admin-category-section .admin-category-form input:focus-visible { border-color: #9bd6b4; outline: 2px solid #a9d9bd; outline-offset: 2px; }
+.admin-category-section .admin-category-row { border-color: #d5e8dc1a; color: #edf5ef; background: #14271fc9; }
+.admin-category-section .admin-category-details > strong { color: #edf5ef; }
+.admin-category-section .admin-category-details small,
+.admin-category-section .admin-category-product small { color: #b5c7bb; }
+.admin-category-section .admin-category-products { border-color: #d5e8dc1a; background: #10211b; }
+.admin-category-section .admin-category-product { border-color: #d5e8dc1a; color: #e5eee8; background: #162c22; }
+.admin-category-section .admin-category-product strong { color: #eaf3ed; }
+.admin-category-section .admin-category-actions button:not(.admin-delete-button) { border-color: #789a8438; color: #dce9e0; background: #1b3025; }
+.admin-category-section .admin-category-actions button:not(.admin-delete-button):hover { border-color: #9bd6b4; color: #f1f7f3; background: #244735; }
+.admin-category-section .admin-category-product .admin-save-button { border: 1px solid #b4e1c3; color: #10231a; background: #9bd6b4; box-shadow: 0 4px 12px #8bc7a41d; }
+.admin-category-section .admin-category-product .admin-save-button:hover { color: #10231a; background: #b1e4c5; box-shadow: 0 5px 14px #8bc7a42a; }
+.admin-category-section .admin-category-product .admin-save-button:active { color: #10231a; background: #88c9a2; }
+.admin-category-section .admin-category-actions button:focus-visible,
+.admin-category-section .admin-category-product .admin-save-button:focus-visible { outline: 2px solid #a9d9bd; outline-offset: 2px; }
