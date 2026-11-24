@@ -5925,3 +5925,49 @@ html[data-motion="reduce"] *::after {
 .delivery-section .delivery-submit-button:hover, .delivery-section .admin-save-button:hover { color: #10231a; background: #b1e4c5; }
 .delivery-section .rider-admin-alert button { border: 1px solid #ffd0c5; color: #351c19; background: #ffd0c5; }
 @media (max-width: 650px) { .admin-chart-controls { justify-content: flex-start; } .admin-week-picker select { max-width: min(100%, 250px); } }
+
+/* Order Management follows the same emerald admin theme */
+.admin-orders-section .admin-order-total { border: 1px solid #9bd6b41e; color: #b6d8c2; background: #9bd6b40b; }
+.admin-orders-section .admin-order-filters > select,
+.admin-orders-section .admin-order-actions select { border-color: #789a8438; color: #eaf3ed; background: #0b1a14; }
+.admin-orders-section .admin-order-filters > select:focus-visible,
+.admin-orders-section .admin-order-actions select:focus-visible,
+.admin-orders-section .admin-order-actions button:focus-visible { outline: 2px solid #a9d9bd; outline-offset: 2px; }
+.admin-orders-section .admin-order-summary > div { border-color: #d5e8dc1a; color: #edf5ef; background: #14271fc9; box-shadow: 0 6px 18px #020a0728; }
+.admin-orders-section .admin-order-summary span,
+.admin-orders-section .admin-order-card small { color: #b5c7bb; }
+.admin-orders-section .admin-order-summary strong,
+.admin-orders-section .admin-order-number,
+.admin-orders-section .admin-order-main strong { color: #edf5ef; }
+.admin-orders-section .admin-order-price strong { color: #b9e2c9; }
+.admin-orders-section .admin-order-items-preview span { border: 1px solid #d5e8dc1a; color: #d9e8de; background: #1d3327; }
+.admin-orders-section .admin-order-payment { border-color: #d5e8dc1a; color: #b5c7bb; }
+.admin-orders-section .admin-order-payment strong { color: #e5eee8; }
+.admin-orders-section .admin-order-actions button { border-color: #789a8438; color: #dce9e0; background: #1b3025; }
+.admin-orders-section .admin-order-actions button:hover { border-color: #9bd6b4; color: #f1f7f3; background: #244735; }
+.admin-orders-section .admin-order-status.status-delivered { border-color: #83bc9952; color: #c6e9d2; background: #254735; }
+.admin-orders-section .admin-order-status.status-cancelled,
+.admin-orders-section .admin-order-status.status-rejected { border-color: #90574d; color: #ffd0c5; background: #3a2725; }
+.admin-orders-section .admin-order-status.status-placed,
+.admin-orders-section .admin-order-status.status-confirmed,
+.admin-orders-section .admin-order-status.status-preparing { border-color: #516b8a; color: #d3e3f5; background: #1c314a; }
+.admin-orders-section .admin-order-status.status-ready,
+.admin-orders-section .admin-order-status.status-picked_up,
+.admin-orders-section .admin-order-status.status-out_for_delivery { border-color: #8d9b7045; color: #e3e9c7; background: #333b28; }
+.admin-orders-section .admin-order-details { border-color: #d5e8dc1a !important; color: #edf5ef !important; background: #10211b !important; }
+.admin-orders-section .admin-order-details,
+.admin-orders-section .admin-order-details p,
+.admin-orders-section .admin-order-details span,
+.admin-orders-section .admin-order-details div,
+.admin-orders-section .admin-order-details small { color: #d3e1d8 !important; }
+.admin-orders-section .admin-order-details h3,
+.admin-orders-section .admin-order-details h4 { color: #b9e2c9 !important; }
+.admin-orders-section .admin-order-detail-item { border-color: #d5e8dc1a !important; color: #e5eee8 !important; background: #162c22 !important; }
+.admin-orders-section .admin-order-detail-item span,
+.admin-orders-section .admin-order-detail-item strong { color: #e5eee8 !important; }
+.admin-orders-section .admin-order-bill { border-color: #d5e8dc1a !important; color: #d3e1d8 !important; }
+.admin-orders-section .admin-order-bill span { color: #b5c7bb !important; }
+.admin-orders-section .admin-order-bill strong { color: #b9e2c9 !important; }
+.admin-orders-section .admin-order-history { border-color: #d5e8dc1a !important; color: #d3e1d8 !important; }
+.admin-orders-section .admin-order-history strong { color: #e5eee8 !important; }
+.admin-orders-section .admin-order-history small { color: #b5c7bb !important; }
