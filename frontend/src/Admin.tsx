@@ -514,7 +514,7 @@ async function updateRiderLocation(orderId: string) {
   }
 }
   async function refreshDashboard() {
-    await Promise.all([loadProducts(), loadCategories()]);
+    await Promise.all([loadProducts(), loadCategories(), loadOrders(true)]);
   }
 
   async function login(event: FormEvent<HTMLFormElement>) {
@@ -566,7 +566,7 @@ async function updateRiderLocation(orderId: string) {
     if (token) {
       refreshDashboard();
     }
-  }, []);
+  }, [token]);
   useEffect(() => {
   if (!token || activePage !== 'delivery') {
     return;
@@ -812,6 +812,42 @@ const kitchenReadyOrders = orders.filter(
   (order) => order.status === 'READY'
 );
 
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todaysOrders = orders.filter(
+    (order) => new Date(order.createdAt) >= todayStart
+  ).length;
+  const openOrders = orders.filter(
+    (order) => !['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status)
+  ).length;
+  const availableProducts = products.filter((product) => product.isAvailable).length;
+  const menuAvailability = products.length
+    ? Math.round((availableProducts / products.length) * 100)
+    : 0;
+  const orderActivity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    return {
+      date,
+      label: date.toLocaleDateString('en-IN', { weekday: 'short' }),
+      count: orders.filter((order) => {
+        const createdAt = new Date(order.createdAt);
+        return createdAt >= date && createdAt < new Date(date.getTime() + 86_400_000);
+      }).length,
+    };
+  });
+  const orderActivityMax = Math.max(1, ...orderActivity.map((day) => day.count));
+  const orderChartPoints = orderActivity.map((day, index) => ({
+    ...day,
+    x: 24 + (index * 592) / 6,
+    y: 178 - (day.count / orderActivityMax) * 118,
+  }));
+  const orderChartLine = orderChartPoints
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+    .join(' ');
+  const orderChartArea = `${orderChartLine} L 616 182 L 24 182 Z`;
+
   if (!token) {
     return (
       <div className="admin-login-page">
@@ -954,28 +990,80 @@ const kitchenReadyOrders = orders.filter(
         <div className="admin-dashboard">
           <section className="admin-welcome-panel">
             <div className="admin-welcome-copy">
-              <span className="admin-welcome-kicker">BLAZE CAFE · DAILY OVERVIEW</span>
-              <h2>Your cafe, at a glance.</h2>
-              <p>Keep the menu fresh and service moving from one place.</p>
+              <span className="admin-welcome-kicker"><span className="admin-live-dot" /> BLAZE CAFE · OPERATIONS</span>
+              <h2>Your cafe, in good flow.</h2>
+              <p>A clear view of today’s menu, orders, and kitchen activity.</p>
             </div>
-            <div className="admin-welcome-mark"><Flame size={32} /></div>
+            <div className="admin-welcome-mark"><Flame size={28} /><span>EST.<br />BLAZE</span></div>
           </section>
           <section className="admin-stats">
             <div className="admin-stat-card admin-stat-products">
-              <span>Total Products</span>
+              <span>Menu items</span>
               <strong>{products.length}</strong>
-              <small>Items in your menu</small>
+              <small>Across all categories</small>
             </div>
             <div className="admin-stat-card admin-stat-available">
-              <span>Available Items</span>
-              <strong>{products.filter((p) => p.isAvailable).length}</strong>
-              <small>Ready for customers</small>
+              <span>Available now</span>
+              <strong>{availableProducts}</strong>
+              <small>Ready to order</small>
             </div>
-            <div className="admin-stat-card admin-stat-stock">
-              <span>Out of Stock</span>
-              <strong>{products.filter((p) => !p.isAvailable).length}</strong>
-              <small>Need your attention</small>
+            <div className="admin-stat-card admin-stat-today">
+              <span>Orders today</span>
+              <strong>{todaysOrders}</strong>
+              <small>Placed since midnight</small>
             </div>
+            <div className="admin-stat-card admin-stat-open">
+              <span>In progress</span>
+              <strong>{openOrders}</strong>
+              <small>Not yet completed</small>
+            </div>
+          </section>
+          <section className="admin-analytics-grid">
+            <article className="admin-orders-chart-card">
+              <div className="admin-analytics-heading">
+                <div>
+                  <span className="admin-eyebrow">ORDER ACTIVITY</span>
+                  <h2>Orders this week</h2>
+                </div>
+                <span className="admin-chart-total">{orderActivity.reduce((total, day) => total + day.count, 0)} total</span>
+              </div>
+              <svg className="admin-order-chart" viewBox="0 0 640 226" role="img" aria-label="Daily order counts for the last seven days">
+                <defs>
+                  <linearGradient id="admin-order-area" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#8bc7a4" stopOpacity=".24" />
+                    <stop offset="100%" stopColor="#8bc7a4" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {[58, 99, 140, 182].map((y) => <line key={y} x1="24" x2="616" y1={y} y2={y} />)}
+                <path className="admin-order-area" d={orderChartArea} />
+                <path className="admin-order-line" d={orderChartLine} />
+                {orderChartPoints.map((point) => (
+                  <g key={point.label + point.date.toISOString()}>
+                    <circle className="admin-order-point" cx={point.x} cy={point.y} r="4" />
+                    <text className="admin-order-value" x={point.x} y={point.y - 12} textAnchor="middle">{point.count}</text>
+                    <text className="admin-order-day" x={point.x} y="216" textAnchor="middle">{point.label}</text>
+                  </g>
+                ))}
+              </svg>
+            </article>
+            <article className="admin-availability-card">
+              <div className="admin-analytics-heading">
+                <div>
+                  <span className="admin-eyebrow">MENU HEALTH</span>
+                  <h2>Availability</h2>
+                </div>
+                <Utensils size={18} />
+              </div>
+              <div className="admin-availability-gauge">
+                <svg viewBox="0 0 220 142" role="img" aria-label={`${menuAvailability}% of menu items are available`}>
+                  <path className="admin-gauge-track" d="M 18 120 A 92 92 0 0 1 202 120" />
+                  <path className="admin-gauge-value" d="M 18 120 A 92 92 0 0 1 202 120" pathLength="100" strokeDasharray={`${menuAvailability} 100`} />
+                </svg>
+                <strong>{menuAvailability}<span>%</span></strong>
+              </div>
+              <p><strong>{availableProducts} of {products.length}</strong> menu items available</p>
+              <button className="admin-availability-link" onClick={() => setActivePage('menu')}>Review menu <span>→</span></button>
+            </article>
           </section>
           <section className="admin-quick-actions">
             <div className="admin-quick-heading">
