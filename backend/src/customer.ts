@@ -912,6 +912,7 @@ router.get('/orders/:id/tracking', requireCustomer, async (req, res) => {
     }
 
     const assignment = order.deliveryAssignment;
+    const currentAssignment = assignment?.status === 'CANCELLED' ? null : assignment;
 
     return res.json({
       success: true,
@@ -920,19 +921,19 @@ router.get('/orders/:id/tracking', requireCustomer, async (req, res) => {
         orderStatus: order.status,
         address: order.addressSnapshot,
         statusHistory: order.statusHistory,
-        rider: assignment
+        rider: currentAssignment
           ? {
-              name: assignment.rider.user.fullName,
-              phone: assignment.rider.user.phone,
-              vehicleType: assignment.rider.vehicleType,
-              vehicleNumber: assignment.rider.vehicleNumber,
+              name: currentAssignment.rider.user.fullName,
+              phone: currentAssignment.rider.user.phone,
+              vehicleType: currentAssignment.rider.vehicleType,
+              vehicleNumber: currentAssignment.rider.vehicleNumber,
             }
           : null,
-        deliveryStatus: assignment?.status ?? null,
-        latestLocation: assignment?.locations[0] ?? null,
-        assignedAt: assignment?.assignedAt ?? null,
-        pickedUpAt: assignment?.pickedUpAt ?? null,
-        deliveredAt: assignment?.deliveredAt ?? null,
+        deliveryStatus: currentAssignment?.status ?? null,
+        latestLocation: currentAssignment?.locations[0] ?? null,
+        assignedAt: currentAssignment?.assignedAt ?? null,
+        pickedUpAt: currentAssignment?.pickedUpAt ?? null,
+        deliveredAt: currentAssignment?.deliveredAt ?? null,
       },
     });
   } catch (error) {
