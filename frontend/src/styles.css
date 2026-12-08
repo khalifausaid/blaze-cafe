@@ -6671,3 +6671,6 @@ html[data-motion="reduce"] *::after {
   .admin-topbar { gap: 10px; }
   .admin-analytics-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Keep compact order summary labels readable against the cafe card surface. */
+.customer-orders-section .customer-order-summary span { color: #51443a; }
