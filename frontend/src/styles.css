@@ -6461,6 +6461,31 @@ html[data-motion="reduce"] *::after {
 .tracking-map-note,
 .tracking-history-item p { color: #b1b1bb; }
 
+/* The account/tracking cards override their parent color in older light styles. */
+.customer-address-title strong,
+.tracking-rider-card h4,
+.tracking-location-card h4,
+.tracking-history h4,
+.tracking-map-card h4,
+.tracking-history-item strong { color: #f4f4f5; }
+.customer-address-details p,
+.customer-tracking-heading p,
+.tracking-status-card p,
+.tracking-rider-card p,
+.tracking-location-card p { color: #d4d4da; }
+.customer-address-details small { color: #b5c2ff; }
+.tracking-status-card span { color: #c3c3cb; }
+.tracking-rider-card h4 svg,
+.tracking-location-card h4 svg,
+.tracking-map-card h4 svg { color: #aab8ff; }
+.tracking-rider-card p strong { color: #fff; }
+.tracking-history-item small { color: #b1b1bb; }
+.delivery-map-empty { border-color: #45454d; background: #202024; }
+.delivery-map-empty p { color: #f4f4f5; }
+.delivery-map-empty small { color: #b1b1bb; }
+.tracking-message { color: #d4d4da; background: #202024; }
+.tracking-error { border: 1px solid #854a43; color: #ffc5b7; background: #422b33; }
+
 .checkout-page { color: #f4f4f5; background: radial-gradient(ellipse at 78% 7%, #7047ff16, transparent 30%), #090909; }
 .checkout-heading h1,
 .checkout-success h1,
