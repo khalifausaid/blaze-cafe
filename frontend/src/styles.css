@@ -996,8 +996,24 @@ input:focus-visible {
 }
 
 .theme-light .footer small {
-  color: #81796f;
+  color: #6b655d;
 }
+
+/* Keep the optional light theme readable over its warm, pale surfaces. */
+.theme-light .section-heading p,
+.theme-light .cart-note,
+.theme-light .empty-cart,
+.theme-light .product-bottom del { color: #6b655d; }
+.theme-light .product-bottom strong,
+.theme-light .cart-item-info span,
+.theme-light .cart-total strong,
+.theme-light .empty-cart svg { color: #8f4310; }
+.theme-light .cart-item-info .cart-item-unavailable,
+.theme-light .cart-note-warning,
+.theme-light .non-veg { color: #a83221; }
+.theme-light .veg { color: #28743d; }
+.theme-light .api-pill.online { color: #247446; }
+.theme-light .api-pill.offline { color: #a83221; }
 
 @media (max-width: 600px) {
   .theme-toggle {
