@@ -369,9 +369,14 @@ function App() {
               moments that taste even better together.
             </p>
 
-            <a href="#menu" className="hero-link">
-              Explore the menu <span>↗</span>
-            </a>
+            <div className="hero-actions">
+              <a href="#menu" className="hero-link">
+                Explore the menu <span>↗</span>
+              </a>
+              <a href="#menu" className="hero-order-link">
+                Order now <ArrowRight size={16} />
+              </a>
+            </div>
 
             <div className="hero-proof" aria-label="Freshly prepared menu favourites">
               <span className="hero-proof-icon"><Utensils size={16} /></span>
@@ -389,6 +394,42 @@ function App() {
         <section className="cafe-story-strip" aria-label="About BLAZE CAFE">
           <span>THE COMFORT OF A CAFE</span><i>✳</i><span>THE BOLDNESS OF BLAZE</span><i>✳</i><span>FRESHLY PREPARED FAVOURITES</span>
         </section>
+
+        {categories.length > 0 && (
+          <section className="category-showcase" aria-labelledby="category-showcase-title">
+            <div className="category-showcase-heading">
+              <div>
+                <span className="eyebrow">PICK YOUR MOOD</span>
+                <h2 id="category-showcase-title">Good things, by category.</h2>
+              </div>
+              <a href="#menu">Browse the full menu <ArrowRight size={16} /></a>
+            </div>
+            <div className="category-showcase-grid">
+              {categories.slice(0, 4).map((category, index) => {
+                const itemCount = products.filter((product) => product.category?.slug === category.slug).length;
+                return (
+                  <button
+                    className={'category-showcase-card category-showcase-card-' + (index + 1)}
+                    key={category.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory(category.slug);
+                      document.getElementById('menu')?.scrollIntoView({
+                        behavior: reduceMotion ? 'auto' : 'smooth',
+                      });
+                    }}
+                    aria-label={'Browse ' + category.name + ', ' + itemCount + ' ' + (itemCount === 1 ? 'item' : 'items')}
+                  >
+                    <span className="category-showcase-index">{String(index + 1).padStart(2, '0')}</span>
+                    <strong>{category.name}</strong>
+                    <span className="category-showcase-count">{itemCount} {itemCount === 1 ? 'dish' : 'dishes'}</span>
+                    <ArrowRight size={18} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="offers-section" id="offers">
           <div className="offers-heading">
