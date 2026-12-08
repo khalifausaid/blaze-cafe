@@ -69,6 +69,35 @@ router.get('/assignments', requireRider, async (req: RiderRequest, res) => {
   }
 });
 
+// Riders can share their current foreground location for an active assignment.
+// RiderLocation already exists in the schema, so this does not require a migration.
+router.post('/assignments/:id/location', requireRider, async (req: RiderRequest, res) => {
+  const assignmentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
+  const { latitude, longitude } = req.body;
+  if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    return res.status(400).json({ success: false, message: 'Provide valid latitude and longitude values.' });
+  }
+  try {
+    const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });
+    const assignment = await prisma.deliveryAssignment.findUnique({ where: { id: assignmentId } });
+    if (!rider || !assignment || assignment.riderId !== rider.id) {
+      return res.status(404).json({ success: false, message: 'Active assignment not found.' });
+    }
+    if (!['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(assignment.status)) {
+      return res.status(409).json({ success: false, message: 'Location sharing is available only after accepting the delivery.' });
+    }
+    const location = await prisma.riderLocation.create({
+      data: { riderId: rider.id, assignmentId: assignment.id, latitude, longitude },
+      select: { latitude: true, longitude: true, recordedAt: true },
+    });
+    return res.json({ success: true, location });
+  } catch (error) {
+    console.error('Rider location update error:', error);
+    return res.status(500).json({ success: false, message: 'Unable to update rider location.' });
+  }
+});
+
 router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, res) => {
   const response = req.body.response;
   const assignmentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];

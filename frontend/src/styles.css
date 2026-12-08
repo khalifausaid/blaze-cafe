@@ -6532,3 +6532,90 @@ html[data-motion="reduce"] *::after {
 @media (max-width: 520px) {
   .app.theme-light .hero-floating-dish { grid-template-columns: 52px minmax(0, 1fr) 34px; min-height: 78px; padding: 8px; }
 }
+
+/* Consistent high-contrast blue and violet treatment across every admin view. */
+.admin-layout {
+  --admin-bg: #09090c; --admin-panel: #141419; --admin-card: #1c1c24;
+  --admin-line: #343442; --admin-text: #f5f5f8; --admin-muted: #b7b7c4;
+  --admin-blue: #3155ff; --admin-lavender: #aebaff;
+  color: var(--admin-text); background: radial-gradient(ellipse at 80% 0, #7047ff14, transparent 35%), var(--admin-bg);
+}
+.admin-sidebar, .admin-topbar, .admin-welcome-panel, .admin-stat-card,
+.admin-orders-chart-card, .admin-availability-card, .admin-quick-actions,
+.admin-products-section, .admin-product-card, .admin-form-card,
+.admin-order-card, .admin-order-summary > div, .delivery-panel,
+.delivery-stat-card, .delivery-order-card, .delivery-rider-card,
+.delivery-order-info, .delivery-location-panel, .kitchen-column,
+.kitchen-order-card { border-color: var(--admin-line) !important; color: var(--admin-text) !important; background: var(--admin-panel) !important; }
+.admin-main, .admin-dashboard { color: var(--admin-text); }
+.admin-sidebar { background: #101015 !important; }
+.admin-nav-item { color: #c0c0cc; }
+.admin-nav-item:hover, .admin-nav-item.active { color: #fff !important; background: #242544 !important; }
+.admin-nav-item.active { box-shadow: inset 3px 0 #7187ff; }
+.admin-brand, .admin-topbar h1, .admin-welcome-copy h1, .admin-products-heading h1,
+.admin-analytics-heading h2, .admin-quick-heading h2, .admin-product-card h3,
+.admin-order-card strong, .delivery-panel-heading h2, .delivery-rider-info h4,
+.kitchen-order-top strong, .kitchen-customer strong { color: #f5f5f8 !important; }
+.admin-eyebrow, .admin-welcome-kicker, .admin-category-product, .admin-availability-link { color: var(--admin-lavender) !important; }
+.admin-message, .admin-welcome-copy p, .admin-stat-card small, .admin-stat-card span,
+.admin-availability-card p, .admin-quick-heading p, .admin-category-details,
+.admin-product-card p, .admin-order-card small, .admin-order-summary span,
+.delivery-panel-heading > span, .delivery-rider-details, .delivery-order-info small,
+.kitchen-customer, .kitchen-empty { color: var(--admin-muted) !important; }
+.admin-add-button, .admin-primary-button, .admin-save-button,
+.delivery-submit-button, .kitchen-order-footer button { color: #fff !important; background: var(--admin-blue) !important; border-color: #7187ff !important; }
+.admin-add-button:hover, .admin-primary-button:hover, .admin-save-button:hover,
+.delivery-submit-button:hover, .kitchen-order-footer button:hover { background: #2447ee !important; }
+.admin-layout input, .admin-layout select, .admin-layout textarea,
+.admin-order-filters > select, .admin-order-actions select,
+.delivery-form input, .delivery-form select, .delivery-location-fields input {
+  border-color: #484858 !important; color: #f5f5f8 !important; background: #202027 !important;
+}
+.admin-layout input::placeholder, .admin-layout textarea::placeholder { color: #a7a7b4 !important; }
+.admin-layout :focus-visible { outline: 2px solid #91a1ff !important; outline-offset: 2px; }
+.admin-stat-available, .admin-stat-open, .admin-stat-products, .admin-stat-today { border-left-color: #637bff !important; }
+.admin-quick-icon { color: #c0c8ff !important; background: #29294b !important; }
+.admin-order-line { stroke: #8495ff !important; }
+.admin-order-area { fill: #7047ff24 !important; }
+.admin-order-point { fill: #aab7ff !important; stroke: #171722 !important; }
+.admin-order-value, .admin-order-day { fill: #c6c6d1 !important; }
+.admin-order-chart line { stroke: #373744 !important; }
+.admin-order-total, .admin-order-price strong, .delivery-order-top strong { color: #c0c8ff !important; }
+.admin-order-items-preview span, .admin-order-detail-item, .admin-order-bill,
+.admin-order-history, .admin-order-payment, .delivery-order-top > span {
+  border-color: #414151 !important; color: #dadae4 !important; background: #22222d !important;
+}
+.admin-order-status.status-delivered, .admin-order-status.status-ready,
+.admin-order-status.status-picked_up, .admin-order-status.status-out_for_delivery,
+.delivery-rider-status.online, .kitchen-ready-label { border-color: #4a5ab0 !important; color: #d5dbff !important; background: #222849 !important; }
+.admin-order-status.status-cancelled, .admin-order-status.status-rejected { border-color: #90574d !important; color: #ffd0c5 !important; background: #3a2725 !important; }
+.admin-order-status.status-placed, .admin-order-status.status-confirmed,
+.admin-order-status.status-preparing { border-color: #516b8a !important; color: #d3e3f5 !important; background: #1c314a !important; }
+.admin-order-actions button, .delivery-assign-row button, .rider-password-reset {
+  border-color: #484858 !important; color: #ededf4 !important; background: #292936 !important;
+}
+.admin-order-actions button:hover, .delivery-assign-row button:hover { border-color: #8796ff !important; background: #333451 !important; }
+.admin-category-section .admin-category-row, .admin-category-section .admin-category-products,
+.admin-category-section .admin-category-product { border-color: #414151 !important; color: #e7e7ef !important; background: #1b1b23 !important; }
+.admin-category-section .admin-category-details > strong,
+.admin-category-section .admin-category-product strong { color: #f5f5f8 !important; }
+.admin-category-section .admin-category-details small,
+.admin-category-section .admin-category-product small { color: #b7b7c4 !important; }
+.admin-category-section .admin-category-actions button:not(.admin-delete-button) { border-color: #484858 !important; color: #ededf4 !important; background: #292936 !important; }
+.admin-category-section .admin-category-actions button:not(.admin-delete-button):hover { border-color: #8796ff !important; background: #333451 !important; }
+.admin-category-section .admin-category-product .admin-save-button { border-color: #7187ff !important; color: #fff !important; background: #3155ff !important; }
+.admin-category-section .admin-category-product .admin-save-button:hover { color: #fff !important; background: #2447ee !important; }
+.delivery-form label, .delivery-location-fields label, .admin-product-fields label,
+.admin-category-form label { color: #dedee8 !important; }
+.kitchen-summary, .kitchen-items, .kitchen-instructions { border-color: #414151 !important; color: #ededf4 !important; background: #1c1c24 !important; }
+.kitchen-live-indicator { color: #c0c8ff !important; }
+.delivery-rider-avatar { color: #c3cbff !important; background: #29294b !important; }
+.delivery-assignment-pending { border-color: #8b7340 !important; color: #ffe7ad !important; background: #342b19 !important; }
+.delivery-empty { border-color: #414151 !important; color: #dedee8 !important; background: #191920 !important; }
+.rider-admin-alert { border-color: #8b5550 !important; color: #ffe0db !important; background: #342120 !important; }
+.rider-admin-alert button { border-color: #f0aaa0 !important; color: #21110f !important; background: #f0aaa0 !important; }
+@media (max-width: 760px) {
+  .admin-layout { min-width: 0; }
+  .admin-topbar { gap: 10px; }
+  .admin-analytics-grid { grid-template-columns: minmax(0, 1fr); }
+}

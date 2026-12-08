@@ -1,0 +1,83 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import * as Location from 'expo-location';
+
+type Assignment = { id: string; status: string; assignedAt: string; order: { id: string; orderNumber: string; totalAmount: string | number; customer: { fullName: string; phone?: string | null }; items: { productName: string; quantity: number }[]; address?: { addressLine: string; city: string; postalCode: string } | null } };
+const C = { bg: '#090909', panel: '#171717', card: '#202020', blue: '#3155FF', violet: '#7047FF', text: '#F6F6F6', muted: '#A4A4AA', line: '#303036', green: '#72D6A1', orange: '#FFB25C', red: '#FF9E91' };
+const API_DEFAULT = 'http://localhost:5000/api';
+
+export default function App() {
+  const [apiUrl, setApiUrl] = useState(API_DEFAULT);
+  const [apiDraft, setApiDraft] = useState(API_DEFAULT);
+  const [token, setToken] = useState('');
+  const [rider, setRider] = useState<any>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [online, setOnline] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+  const [appState, setAppState] = useState<AppStateStatus>((AppState.currentState || 'active') as AppStateStatus);
+  const locationSub = useRef<Location.LocationSubscription | null>(null);
+
+  const request = useCallback(async (path: string, init: RequestInit = {}, auth = true) => {
+    const res = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(auth && token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
+    return data;
+  }, [apiUrl, token]);
+  const load = useCallback(async () => { if (!token) return; try { const data = await request('/rider/assignments'); setAssignments(data.assignments || []); setOnline(!!data.isOnline); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh assignments.'); } }, [request, token]);
+  useEffect(() => { void (async () => { const [savedToken, savedUrl, savedRider] = await Promise.all([SecureStore.getItemAsync('blaze.rider.token'), SecureStore.getItemAsync('blaze.api.url'), SecureStore.getItemAsync('blaze.rider.profile')]); if (savedUrl) { setApiUrl(savedUrl); setApiDraft(savedUrl); } if (savedRider) setRider(JSON.parse(savedRider)); if (savedToken) setToken(savedToken); })(); }, []);
+  useEffect(() => { if (token) void load(); }, [token, load]);
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
+  useEffect(() => { const sub = AppState.addEventListener('change', setAppState); return () => sub.remove(); }, []);
+  useEffect(() => { if (!token || appState !== 'active') return; const id = setInterval(() => void load(), 10_000); return () => clearInterval(id); }, [token, appState, load]);
+  const activeAssignment = assignments.find(a => ['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(a.status));
+  useEffect(() => {
+    let cancelled = false;
+    async function startLocation() {
+      if (!token || appState !== 'active' || !activeAssignment) return;
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') { setError('Location permission is off. You can continue delivery updates without sharing location.'); return; }
+      try {
+        locationSub.current?.remove();
+        locationSub.current = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 30 }, async location => {
+          if (cancelled) return;
+          try { await request(`/rider/assignments/${activeAssignment.id}/location`, { method: 'POST', body: JSON.stringify({ latitude: location.coords.latitude, longitude: location.coords.longitude }) }); }
+          catch (e) { setError(e instanceof Error ? e.message : 'Location update failed.'); }
+        });
+      } catch (e) { setError(e instanceof Error ? e.message : 'Foreground location could not start.'); }
+    }
+    void startLocation();
+    return () => { cancelled = true; locationSub.current?.remove(); locationSub.current = null; };
+  }, [token, appState, activeAssignment?.id, activeAssignment?.status, request]);
+
+  async function signIn() { setLoading(true); setError(''); try { const data = await request('/rider/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false); await SecureStore.setItemAsync('blaze.rider.token', data.token); await SecureStore.setItemAsync('blaze.rider.profile', JSON.stringify(data.rider)); setRider(data.rider); setOnline(!!data.rider.isOnline); setToken(data.token); } catch (e) { setError(e instanceof Error ? e.message : 'Sign-in failed.'); } finally { setLoading(false); } }
+  async function toggleOnline() { setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
+  async function respond(item: Assignment, response: 'ACCEPT' | 'REJECT') { setLoading(true); setError(''); try { await request(`/rider/assignments/${item.id}/respond`, { method: 'POST', body: JSON.stringify({ response }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Response could not be sent.'); await load(); } finally { setLoading(false); } }
+  async function advance(item: Assignment, status: string) { setLoading(true); setError(''); try { await request(`/rider/assignments/${item.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Delivery status could not update.'); } finally { setLoading(false); } }
+  async function saveApi() { const value = apiDraft.trim().replace(/\/$/, ''); if (!/^https?:\/\//.test(value)) return setError('API address must start with http:// or https://'); await SecureStore.setItemAsync('blaze.api.url', value); setApiUrl(value); setError('API address saved.'); }
+  async function signOut() { locationSub.current?.remove(); await SecureStore.deleteItemAsync('blaze.rider.token'); await SecureStore.deleteItemAsync('blaze.rider.profile'); setToken(''); setRider(null); setAssignments([]); setOnline(false); }
+  function button(label: string, onPress: () => void, alt = false, disabled = false) { return <Pressable onPress={onPress} disabled={disabled} style={[s.button, alt && s.secondary, disabled && { opacity: .45 }]}><Text style={s.buttonText}>{label}</Text></Pressable>; }
+  function countdown(item: Assignment) { const remaining = Math.max(0, 60_000 - (now - new Date(item.assignedAt).getTime())); return `${Math.floor(remaining / 1000)}s`; }
+
+  if (!token) return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><ScrollView contentContainerStyle={s.auth}><Text style={s.brand}>BLAZE<Text style={{ color: C.blue }}>.</Text></Text><Text style={s.eyebrow}>RIDER PARTNER APP</Text><Text style={s.h1}>Ready when you are.</Text><Text style={s.muted}>Sign in with the rider account created by the cafe admin.</Text><TextInput placeholder="Email" placeholderTextColor={C.muted} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} style={s.input} /><TextInput placeholder="Password" placeholderTextColor={C.muted} secureTextEntry value={password} onChangeText={setPassword} style={s.input} /><Text style={s.eyebrow}>BACKEND ADDRESS</Text><Text style={s.muted}>On a phone, replace localhost with your computer’s Wi-Fi network address.</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}{error ? <Text style={s.error}>{error}</Text> : null}{button(loading ? 'Signing in…' : 'Sign in', () => void signIn(), false, loading)}</ScrollView></SafeAreaView>;
+
+  return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><View style={s.top}><View><Text style={s.brand}>BLAZE<Text style={{ color: C.blue }}>.</Text></Text><Text style={s.muted}>RIDER PARTNER · {rider?.fullName || ''}</Text></View><View style={[s.onlineDot, online && { backgroundColor: C.green }]} /></View><ScrollView contentContainerStyle={s.content}>
+    {error ? <Text style={s.error}>{error}</Text> : null}
+    <View style={s.hero}><Text style={s.eyebrow}>YOUR DELIVERY DESK</Text><Text style={s.h1}>{online ? 'You’re on the clock.' : 'Take a breather.'}</Text><Text style={s.muted}>{online ? 'New offers refresh automatically while the app is open.' : 'Go online when you’re ready to receive delivery offers.'}</Text><View style={s.row}>{button(online ? 'Go offline' : 'Go online', () => void toggleOnline(), !online, loading)}{button('Refresh', () => void load(), true, loading)}</View></View>
+    {activeAssignment ? <View style={s.location}><Text style={s.locationTitle}>FOREGROUND LOCATION SHARING</Text><Text style={s.muted}>Location updates while this app is open and you have an active delivery. It stops when the app is in the background.</Text></View> : null}
+    <View style={s.sectionHead}><Text style={s.sectionTitle}>Active offers</Text><Text style={s.count}>{assignments.length}</Text></View>
+    {!assignments.length ? <View style={s.card}><Text style={s.cardTitle}>No delivery offers right now</Text><Text style={s.muted}>{online ? 'We’ll check again in a few seconds while this app stays open.' : 'Go online to become available for offers.'}</Text></View> : assignments.map(item => {
+      const offer = item.status === 'ASSIGNED';
+      return <View key={item.id} style={s.card}><View style={s.row}><View style={{ flex: 1 }}><Text style={s.eyebrow}>{offer ? 'NEW DELIVERY OFFER' : 'ORDER IN PROGRESS'}</Text><Text style={s.cardTitle}>Order #{item.order.orderNumber}</Text></View><Text style={[s.status, offer && { color: C.orange }]}>{item.status.replaceAll('_', ' ')}</Text></View>{offer && <Text style={s.timer}>Respond within {countdown(item)} <Text style={s.muted}>· countdown uses the server assignment time</Text></Text>}<View style={s.divider} /><Text style={s.label}>CUSTOMER</Text><Text style={s.body}>{item.order.customer.fullName}{item.order.customer.phone ? ` · ${item.order.customer.phone}` : ''}</Text><Text style={s.label}>DELIVERY ADDRESS</Text><Text style={s.body}>{item.order.address ? `${item.order.address.addressLine}, ${item.order.address.city} ${item.order.address.postalCode}` : 'Address unavailable'}</Text><Text style={s.label}>ORDER ITEMS</Text>{item.order.items.map((line, i) => <Text key={`${line.productName}-${i}`} style={s.body}>•  {line.quantity} × {line.productName}</Text>)}{offer ? <View style={s.row}>{button('Accept delivery', () => void respond(item, 'ACCEPT'), false, loading || !online)}{button('Decline', () => void respond(item, 'REJECT'), true, loading)}</View> : <View>{item.status === 'ACCEPTED' && button('I’ve arrived at the cafe', () => void advance(item, 'AT_RESTAURANT'), false, loading)}{item.status === 'AT_RESTAURANT' && button('Picked up the order', () => void advance(item, 'PICKED_UP'), false, loading)}{item.status === 'PICKED_UP' && button('Start delivery', () => void advance(item, 'OUT_FOR_DELIVERY'), false, loading)}{item.status === 'OUT_FOR_DELIVERY' && button('Mark delivered', () => Alert.alert('Confirm delivery', 'Mark this order as delivered?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Confirm', onPress: () => void advance(item, 'DELIVERED') }]), false, loading)}</View>}</View>;
+    })}
+    <View style={s.card}><Text style={s.cardTitle}>Delivery history</Text><Text style={s.muted}>The current rider API provides active assignments only. Completed delivery history is not available in this app yet.</Text></View>
+    <View style={s.card}><Text style={s.cardTitle}>App connection</Text><Text style={s.muted}>Current API: {apiUrl}</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}</View>
+    <View style={s.card}><Text style={s.cardTitle}>Notifications</Text><Text style={s.muted}>Push notifications are not connected yet. Keep the app open to receive assignment updates.</Text></View>{button('Sign out', () => void signOut(), true)}
+  </ScrollView></SafeAreaView>;
+}
+
+const s = StyleSheet.create({ safe: { flex: 1, backgroundColor: C.bg }, auth: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 }, top: { paddingHorizontal: 20, paddingVertical: 14, borderBottomColor: C.line, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, brand: { color: C.text, fontSize: 25, fontWeight: '900', letterSpacing: 2 }, onlineDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#666', borderWidth: 3, borderColor: '#27272A' }, content: { padding: 18, paddingBottom: 32, gap: 14 }, hero: { padding: 18, backgroundColor: '#171A2B', borderColor: '#303A75', borderWidth: 1, borderRadius: 20, gap: 9 }, eyebrow: { color: '#A9B7FF', fontWeight: '800', letterSpacing: 1.4, fontSize: 10 }, h1: { color: C.text, fontWeight: '900', fontSize: 27, letterSpacing: -.5 }, muted: { color: C.muted, fontSize: 12, lineHeight: 18 }, row: { flexDirection: 'row', gap: 9, alignItems: 'center' }, button: { flex: 1, minHeight: 46, backgroundColor: C.blue, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, secondary: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1 }, buttonText: { color: '#fff', fontSize: 13, fontWeight: '800' }, sectionHead: { flexDirection: 'row', gap: 9, alignItems: 'center', marginTop: 5 }, sectionTitle: { color: C.text, fontWeight: '800', fontSize: 19 }, count: { color: C.text, backgroundColor: C.panel, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 10 }, card: { backgroundColor: C.panel, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: C.line, gap: 9 }, cardTitle: { color: C.text, fontSize: 17, fontWeight: '800' }, status: { color: C.green, fontSize: 10, fontWeight: '800', letterSpacing: .7 }, timer: { color: C.orange, fontWeight: '900', fontSize: 17 }, divider: { height: 1, backgroundColor: C.line, marginVertical: 3 }, label: { color: C.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.2, marginTop: 3 }, body: { color: C.text, fontSize: 13, lineHeight: 18 }, location: { padding: 14, backgroundColor: '#15281F', borderRadius: 16, borderWidth: 1, borderColor: '#294738', gap: 5 }, locationTitle: { color: C.green, fontWeight: '900', fontSize: 10, letterSpacing: 1.2 }, input: { minHeight: 48, borderRadius: 13, backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, paddingHorizontal: 14, color: C.text, fontSize: 14 }, error: { color: '#FFC0B7', backgroundColor: '#3A201F', padding: 12, borderRadius: 12, overflow: 'hidden' } });

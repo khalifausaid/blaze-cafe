@@ -1059,8 +1059,8 @@ const kitchenReadyOrders = orders.filter(
               <svg className="admin-order-chart" viewBox="0 0 640 226" role="img" aria-label={`Daily order counts for ${weekOptions[selectedWeekOffset].range}`}>
                 <defs>
                   <linearGradient id="admin-order-area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#8bc7a4" stopOpacity=".24" />
-                    <stop offset="100%" stopColor="#8bc7a4" stopOpacity="0" />
+                    <stop offset="0%" stopColor="#7047ff" stopOpacity=".32" />
+                    <stop offset="100%" stopColor="#3155ff" stopOpacity="0" />
                   </linearGradient>
                 </defs>
                 {[58, 99, 140, 182].map((y) => <line key={y} x1="24" x2="616" y1={y} y2={y} />)}
