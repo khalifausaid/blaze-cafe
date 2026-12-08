@@ -56,7 +56,7 @@ function money(value: string | number) {
 
 function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    localStorage.getItem('blaze_theme') === 'dark' ? 'dark' : 'light'
+    localStorage.getItem('blaze_theme') === 'light' ? 'light' : 'dark'
   );
   const [reduceMotion, setReduceMotion] = useState(() => {
     const savedPreference = localStorage.getItem('blaze_reduce_motion');
@@ -198,6 +198,8 @@ function App() {
     ).slice(0, 3),
     [products]
   );
+  const featuredDish = products.find((product) => product.isAvailable && product.isBestseller)
+    ?? products.find((product) => product.isAvailable);
 
   const cartItems = Object.values(cart);
   const hasUnavailableCartItems = cartItems.some(
@@ -386,6 +388,28 @@ function App() {
 
           <div className="hero-visual" aria-label="A table full of delicious cafe favourites">
             <div className="hero-photo" />
+            {featuredDish && (
+              <article className="hero-floating-dish">
+                <div className="hero-floating-dish-image">
+                  {featuredDish.imageUrl
+                    ? <img src={featuredDish.imageUrl} alt="" />
+                    : <Utensils size={21} aria-hidden="true" />}
+                </div>
+                <div className="hero-floating-dish-copy">
+                  <small>{featuredDish.isBestseller ? 'BLAZE FAVOURITE' : 'FROM OUR MENU'}</small>
+                  <strong>{featuredDish.name}</strong>
+                  <span>{money(featuredDish.discountedPrice ?? featuredDish.price)}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={!featuredDish.isAvailable}
+                  aria-label={'Add ' + featuredDish.name + ' to cart'}
+                  onClick={() => addToCart(featuredDish)}
+                >
+                  <Plus size={17} />
+                </button>
+              </article>
+            )}
             <div className="hero-sticker"><span>GOOD<br />MOOD</span><Flame size={18} /></div>
             <div className="hero-caption"><span className="hero-caption-dot" /> Your next favourite is waiting</div>
           </div>
@@ -543,7 +567,7 @@ function App() {
           )}
 
           {!loading && !error && filteredProducts.length > 0 && (
-            <div className="product-grid">
+            <div className="product-grid" tabIndex={0} aria-label="Food menu, scroll horizontally to browse">
               {filteredProducts.map((product) => {
                 const price = Number(
                   product.discountedPrice ?? product.price
