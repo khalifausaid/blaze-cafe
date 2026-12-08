@@ -28,8 +28,19 @@ body {
   background: #111110;
 }
 
-button, input {
+button, input, select, textarea {
   font: inherit;
+  color: inherit;
+}
+
+.app:not(.theme-light),
+.admin-layout,
+.customer-auth-page,
+.customer-account-page,
+.customer-loading,
+.checkout-page,
+.rider-shell {
+  color-scheme: dark;
 }
 
 button {
