@@ -8,7 +8,11 @@ import riderRouter, { processReadyDeliveries } from './rider.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
-const PORT = 5000;
+const portValue = process.env.PORT?.trim() || '5000';
+const PORT = Number(portValue);
+if (!/^\d+$/.test(portValue) || !Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error('PORT must be an integer between 1 and 65535.');
+}
 
 // 1. CORS configuration — must come before all API routes
 app.use(
@@ -21,6 +25,22 @@ app.use(
 
 // 2. Parse JSON requests
 app.use(express.json());
+
+// Liveness does not depend on the database being available.
+app.get('/api/health', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ status: 'ok' });
+});
+
+app.get('/api/ready', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ready' });
+  } catch {
+    res.status(503).json({ status: 'not_ready' });
+  }
+});
 
 // 3. Static uploads
 app.use('/uploads', express.static(path.resolve('uploads')));
@@ -107,10 +127,48 @@ app.get('/api/categories', async (_req, res) => {
 });
 
 // Start server
-app.listen(PORT, () => {
-  void processReadyDeliveries().catch((error) => console.error('Initial rider assignment scan failed:', error));
-  setInterval(() => {
-    void processReadyDeliveries().catch((error) => console.error('Rider assignment scan failed:', error));
-  }, 5_000);
+let activeScan: Promise<void> | undefined;
+function scanDeliveries() {
+  if (!activeScan) {
+    activeScan = processReadyDeliveries()
+      .then(() => undefined)
+      .catch(() => console.error('Rider assignment scan failed.'))
+      .finally(() => { activeScan = undefined; });
+  }
+  return activeScan;
+}
+
+let scanTimer: NodeJS.Timeout | undefined;
+const server = app.listen(PORT, () => {
+  void scanDeliveries();
+  scanTimer = setInterval(() => void scanDeliveries(), 5_000);
+  scanTimer.unref();
   console.log(`🔥 BLAZE CAFE API running at http://localhost:${PORT}`);
 });
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (scanTimer) clearInterval(scanTimer);
+  const timeout = setTimeout(() => {
+    server.closeAllConnections();
+    process.exit(1);
+  }, 10_000);
+  timeout.unref();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    await activeScan;
+    await prisma.$disconnect();
+  } catch {
+    console.error('Server shutdown did not complete cleanly.');
+    process.exitCode = 1;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+process.once('SIGINT', () => void shutdown());
+process.once('SIGTERM', () => void shutdown());
