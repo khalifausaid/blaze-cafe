@@ -28,7 +28,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow BLAZE Rider to share your location during an active delivery while the app is open."
+          "locationWhenInUsePermission": "Share your location with the cafe and customer during an active delivery.",
+          "locationAlwaysAndWhenInUsePermission": "Share your delivery location with the cafe and customer when the screen is locked or another app is open.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-router"

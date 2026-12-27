@@ -148,9 +148,56 @@ router.get('/assignments', requireRider, async (req: RiderRequest, res) => {
   }
 });
 
-// Riders can share their current foreground location for an active assignment.
-// RiderLocation already exists in the schema, so this does not require a migration.
-router.post('/assignments/:id/location', requireRider, async (req: RiderRequest, res) => {
+const sharingStatuses = ['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'];
+
+// A locked device needs only permission to upload fixes for this assignment.
+router.post('/assignments/:id/background', requireRider, async (req: RiderRequest, res) => {
+  const id = getStringParamForLocation(req);
+  try {
+    const assignment = await prisma.deliveryAssignment.findFirst({
+      where: { id, rider: { userId: req.riderId, isActive: true, user: { isActive: true } } },
+      select: { assignedAt: true, status: true },
+    });
+    if (!assignment || !sharingStatuses.includes(assignment.status)) {
+      return res.status(409).json({ message: 'Active delivery required.' });
+    }
+    const exp = Math.floor(Math.min(req.expires ?? 0, Date.now() + 6 * 3600000) / 1000);
+    if (exp <= Date.now() / 1000) return res.status(401).json({ message: 'Sign in again.' });
+    const grant = jwt.sign({
+      role: 'DELIVERY_LOCATION', userId: req.riderId, assignmentId: id,
+      assignedAt: assignment.assignedAt.getTime(), exp,
+    }, JWT_SECRET);
+    return res.json({ grant, expiresAt: exp * 1000 });
+  } catch {
+    return res.status(500).json({ message: 'Unable to enable background sharing.' });
+  }
+});
+
+function getStringParamForLocation(req: Request) {
+  return typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
+}
+
+type LocationRequest = RiderRequest & { assignedAt?: number };
+
+function allowLocation(req: LocationRequest, res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) {
+    try {
+      const claims = jwt.verify(header.slice(7), JWT_SECRET) as jwt.JwtPayload;
+      if (claims.role === 'DELIVERY_LOCATION' && claims.assignmentId === getStringParamForLocation(req)
+          && typeof claims.userId === 'string' && typeof claims.assignedAt === 'number') {
+        req.riderId = claims.userId;
+        req.assignedAt = claims.assignedAt;
+        return next();
+      }
+    } catch {
+      return res.status(401).json({ message: 'Location permission expired.' });
+    }
+  }
+  return requireRider(req, res, next);
+}
+
+router.post('/assignments/:id/location', allowLocation, async (req: LocationRequest, res) => {
   const assignmentId = typeof req.params.id === 'string' ? req.params.id : req.params.id[0];
   const { latitude, longitude } = req.body;
   if (typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
@@ -158,12 +205,15 @@ router.post('/assignments/:id/location', requireRider, async (req: RiderRequest,
     return res.status(400).json({ success: false, message: 'Provide valid latitude and longitude values.' });
   }
   try {
-    const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });
+    const rider = await prisma.deliveryRider.findFirst({
+      where: { userId: req.riderId, isActive: true, user: { isActive: true } },
+    });
     const assignment = await prisma.deliveryAssignment.findUnique({ where: { id: assignmentId } });
-    if (!rider || !assignment || assignment.riderId !== rider.id) {
+    if (!rider || !assignment || assignment.riderId !== rider.id ||
+        (req.assignedAt !== undefined && assignment.assignedAt.getTime() !== req.assignedAt)) {
       return res.status(404).json({ success: false, message: 'Active assignment not found.' });
     }
-    if (!['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(assignment.status)) {
+    if (!sharingStatuses.includes(assignment.status)) {
       return res.status(409).json({ success: false, message: 'Location sharing is available only after accepting the delivery.' });
     }
     const location = await prisma.riderLocation.create({

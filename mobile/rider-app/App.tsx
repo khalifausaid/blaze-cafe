@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import * as Location from 'expo-location';
+import { LocationControls } from './LocationControls';
+import { stopBackground } from './deliveryLocation';
 import DeliveryHistory from './DeliveryHistory';
 import { useDeliveryAlerts } from './useDeliveryAlerts';
 
@@ -41,27 +42,10 @@ export default function App() {
   useEffect(() => { const sub = AppState.addEventListener('change', setAppState); return () => sub.remove(); }, []);
   useEffect(() => { if (!token || appState !== 'active') return; const id = setInterval(() => void load(), 10_000); return () => clearInterval(id); }, [token, appState, load]);
   const activeAssignment = assignments.find(a => ['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(a.status));
-  const activeId = activeAssignment?.id;
   useEffect(() => {
-    let cancelled = false;
-    let subscription: Location.LocationSubscription | undefined;
-    async function startLocation() {
-      if (!token || appState !== 'active' || !activeId) return;
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (cancelled) return;
-        if (status !== 'granted') { setError('Location permission is off. You can continue delivery updates without sharing location.'); return; }
-        subscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 30 }, async location => {
-          if (cancelled) return;
-          try { await request(`/rider/assignments/${activeId}/location`, { method: 'POST', body: JSON.stringify({ latitude: location.coords.latitude, longitude: location.coords.longitude }) }); }
-          catch (e) { setError(e instanceof Error ? e.message : 'Location update failed.'); }
-        });
-        if (cancelled) subscription.remove();
-      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Foreground location could not start.'); }
-    }
-    void startLocation();
-    return () => { cancelled = true; subscription?.remove(); };
-  }, [token, appState, activeId, request]);
+    // A fresh app instance requires explicit opt-in again.
+    void stopBackground().catch(() => setError('Check location sharing in phone settings.'));
+  }, []);
 
   async function signIn() { setLoading(true); setError(''); try { const data = await request('/rider/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false); await SecureStore.setItemAsync('blaze.rider.token', data.token); await SecureStore.setItemAsync('blaze.rider.profile', JSON.stringify(data.rider)); setRider(data.rider); setOnline(!!data.rider.isOnline); setToken(data.token); } catch (e) { setError(e instanceof Error ? e.message : 'Sign-in failed.'); } finally { setLoading(false); } }
   async function toggleOnline() { setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
@@ -74,7 +58,10 @@ export default function App() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });
-      if (status === 'DELIVERED') setHistoryVersion(value => value + 1);
+      if (status === 'DELIVERED') {
+        setAssignments(current => current.filter(row => row.id !== item.id));
+        setHistoryVersion(value => value + 1);
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delivery status could not update.');
@@ -92,6 +79,8 @@ export default function App() {
     setError('API address saved.');
   }
   async function signOut() {
+    setAssignments([]);
+    await stopBackground().catch(() => Alert.alert('Check location settings', 'Disable location access in phone settings.'));
     if (alerts.supported && !(await alerts.disable())) {
       Alert.alert('Alerts may still arrive', 'Turn off notifications in phone settings if needed.');
     }
@@ -110,7 +99,15 @@ export default function App() {
   return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><View style={s.top}><View><Text style={s.brand}>BLAZE<Text style={{ color: C.blue }}>.</Text></Text><Text style={s.muted}>RIDER PARTNER · {rider?.fullName || ''}</Text></View><View style={[s.onlineDot, online && { backgroundColor: C.green }]} /></View><ScrollView contentContainerStyle={s.content}>
     {error ? <Text style={s.error}>{error}</Text> : null}
     <View style={s.hero}><Text style={s.eyebrow}>YOUR DELIVERY DESK</Text><Text style={s.h1}>{online ? 'You’re on the clock.' : 'Take a breather.'}</Text><Text style={s.muted}>{online ? 'New offers refresh automatically while the app is open.' : 'Go online when you’re ready to receive delivery offers.'}</Text><View style={s.row}>{button(online ? 'Go offline' : 'Go online', () => void toggleOnline(), !online, loading)}{button('Refresh', () => void load(), true, loading)}</View></View>
-    {activeAssignment ? <View style={s.location}><Text style={s.locationTitle}>FOREGROUND LOCATION SHARING</Text><Text style={s.muted}>Location updates while this app is open and you have an active delivery. It stops when the app is in the background.</Text></View> : null}
+    {token && activeAssignment && (
+      <LocationControls
+        key={activeAssignment.id + activeAssignment.assignedAt}
+        id={activeAssignment.id}
+        apiUrl={apiUrl}
+        appState={appState}
+        request={request}
+      />
+    )}
     <View style={s.sectionHead}><Text style={s.sectionTitle}>Active offers</Text><Text style={s.count}>{assignments.length}</Text></View>
     {!assignments.length ? <View style={s.card}><Text style={s.cardTitle}>No delivery offers right now</Text><Text style={s.muted}>{online ? 'We’ll check again in a few seconds while this app stays open.' : 'Go online to become available for offers.'}</Text></View> : assignments.map(item => {
       const offer = item.status === 'ASSIGNED';

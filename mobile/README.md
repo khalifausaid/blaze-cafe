@@ -27,11 +27,26 @@ Scan the QR code with Expo Go. When using a phone, set the app's API address to 
 - Customer payment choices include cash on delivery and the existing demo UPI/card methods. Demo methods do not collect real money.
 - Customer push notifications are pending. Rider push is opt-in and requires a configured native build.
 - Rider offers refresh while the app is open. The 60-second countdown uses the assignment timestamp returned by the server.
-- Rider location sharing asks for foreground permission and runs only while the app is open with an active assignment. Background tracking requires a development build and additional platform setup; it is not claimed here.
+- Rider location sharing defaults to foreground during an accepted delivery. Background sharing is optional per assignment and requires a new native Android or iOS build. Expo Go keeps foreground tracking.
 - Riders can filter completed deliveries by day, week (Monday onward), month or all time. Dates use India time. Average pickup-to-delivery time covers the visible page and excludes missing or inconsistent timestamps.
 - Rider location updates are saved to the existing `RiderLocation` table and can be viewed by the existing customer tracking endpoint.
 
 Run `npm run lint` and `npm run typecheck` in either app to check its source.
+
+## Rider background GPS
+
+Use a native development or release build with the updated backend. Accept a test delivery,
+allow foreground location and choose Enable background sharing. Grant Always on iOS or
+Allow all the time on Android. Switch to another app and move outdoors while a customer
+checks the location timestamp. Confirm the Android service notification or iOS indicator.
+Check Pause, foreground-only mode, sign-out and completion. Verify no more samples arrive
+after each stop. Test with denied permissions and offline recovery too.
+
+Sampling requests balanced accuracy, 30 metres and a 15-second Android interval.
+The OS controls timing. Force-quitting can stop updates. The background grant expires
+after six hours or at login expiry, whichever comes first. A fresh launch requires opt-in
+again. Remote cancellation or expiry stops the task on the next callback or app refresh.
+Offline samples are discarded. Use HTTPS for deployed builds.
 
 ## Rider delivery alerts
 
