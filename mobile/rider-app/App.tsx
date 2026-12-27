@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
+import DeliveryHistory from './DeliveryHistory';
 
 type Assignment = { id: string; status: string; assignedAt: string; order: { id: string; orderNumber: string; totalAmount: string | number; customer: { fullName: string; phone?: string | null }; items: { productName: string; quantity: number }[]; address?: { addressLine: string; city: string; postalCode: string } | null } };
 const C = { bg: '#090909', panel: '#171717', card: '#202020', blue: '#3155FF', violet: '#7047FF', text: '#F6F6F6', muted: '#A4A4AA', line: '#303036', green: '#72D6A1', orange: '#FFB25C', red: '#FF9E91' };
@@ -16,11 +17,11 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [online, setOnline] = useState(false);
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [appState, setAppState] = useState<AppStateStatus>((AppState.currentState || 'active') as AppStateStatus);
-  const locationSub = useRef<Location.LocationSubscription | null>(null);
 
   const request = useCallback(async (path: string, init: RequestInit = {}, auth = true) => {
     const res = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(auth && token ? { Authorization: `Bearer ${token}` } : {}), ...init.headers } });
@@ -30,36 +31,65 @@ export default function App() {
   }, [apiUrl, token]);
   const load = useCallback(async () => { if (!token) return; try { const data = await request('/rider/assignments'); setAssignments(data.assignments || []); setOnline(!!data.isOnline); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh assignments.'); } }, [request, token]);
   useEffect(() => { void (async () => { const [savedToken, savedUrl, savedRider] = await Promise.all([SecureStore.getItemAsync('blaze.rider.token'), SecureStore.getItemAsync('blaze.api.url'), SecureStore.getItemAsync('blaze.rider.profile')]); if (savedUrl) { setApiUrl(savedUrl); setApiDraft(savedUrl); } if (savedRider) setRider(JSON.parse(savedRider)); if (savedToken) setToken(savedToken); })(); }, []);
-  useEffect(() => { if (token) void load(); }, [token, load]);
+  useEffect(() => {
+    if (!token) return;
+    const initial = setTimeout(() => void load(), 0);
+    return () => clearTimeout(initial);
+  }, [token, load]);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
   useEffect(() => { const sub = AppState.addEventListener('change', setAppState); return () => sub.remove(); }, []);
   useEffect(() => { if (!token || appState !== 'active') return; const id = setInterval(() => void load(), 10_000); return () => clearInterval(id); }, [token, appState, load]);
   const activeAssignment = assignments.find(a => ['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(a.status));
+  const activeId = activeAssignment?.id;
   useEffect(() => {
     let cancelled = false;
+    let subscription: Location.LocationSubscription | undefined;
     async function startLocation() {
-      if (!token || appState !== 'active' || !activeAssignment) return;
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') { setError('Location permission is off. You can continue delivery updates without sharing location.'); return; }
+      if (!token || appState !== 'active' || !activeId) return;
       try {
-        locationSub.current?.remove();
-        locationSub.current = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 30 }, async location => {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (cancelled) return;
+        if (status !== 'granted') { setError('Location permission is off. You can continue delivery updates without sharing location.'); return; }
+        subscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 30 }, async location => {
           if (cancelled) return;
-          try { await request(`/rider/assignments/${activeAssignment.id}/location`, { method: 'POST', body: JSON.stringify({ latitude: location.coords.latitude, longitude: location.coords.longitude }) }); }
+          try { await request(`/rider/assignments/${activeId}/location`, { method: 'POST', body: JSON.stringify({ latitude: location.coords.latitude, longitude: location.coords.longitude }) }); }
           catch (e) { setError(e instanceof Error ? e.message : 'Location update failed.'); }
         });
-      } catch (e) { setError(e instanceof Error ? e.message : 'Foreground location could not start.'); }
+        if (cancelled) subscription.remove();
+      } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : 'Foreground location could not start.'); }
     }
     void startLocation();
-    return () => { cancelled = true; locationSub.current?.remove(); locationSub.current = null; };
-  }, [token, appState, activeAssignment?.id, activeAssignment?.status, request]);
+    return () => { cancelled = true; subscription?.remove(); };
+  }, [token, appState, activeId, request]);
 
   async function signIn() { setLoading(true); setError(''); try { const data = await request('/rider/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false); await SecureStore.setItemAsync('blaze.rider.token', data.token); await SecureStore.setItemAsync('blaze.rider.profile', JSON.stringify(data.rider)); setRider(data.rider); setOnline(!!data.rider.isOnline); setToken(data.token); } catch (e) { setError(e instanceof Error ? e.message : 'Sign-in failed.'); } finally { setLoading(false); } }
   async function toggleOnline() { setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
   async function respond(item: Assignment, response: 'ACCEPT' | 'REJECT') { setLoading(true); setError(''); try { await request(`/rider/assignments/${item.id}/respond`, { method: 'POST', body: JSON.stringify({ response }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Response could not be sent.'); await load(); } finally { setLoading(false); } }
-  async function advance(item: Assignment, status: string) { setLoading(true); setError(''); try { await request(`/rider/assignments/${item.id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Delivery status could not update.'); } finally { setLoading(false); } }
+  async function advance(item: Assignment, status: string) {
+    setLoading(true);
+    setError('');
+    try {
+      await request(`/rider/assignments/${item.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      if (status === 'DELIVERED') setHistoryVersion(value => value + 1);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delivery status could not update.');
+    } finally {
+      setLoading(false);
+    }
+  }
   async function saveApi() { const value = apiDraft.trim().replace(/\/$/, ''); if (!/^https?:\/\//.test(value)) return setError('API address must start with http:// or https://'); await SecureStore.setItemAsync('blaze.api.url', value); setApiUrl(value); setError('API address saved.'); }
-  async function signOut() { locationSub.current?.remove(); await SecureStore.deleteItemAsync('blaze.rider.token'); await SecureStore.deleteItemAsync('blaze.rider.profile'); setToken(''); setRider(null); setAssignments([]); setOnline(false); }
+  async function signOut() {
+    setToken('');
+    setRider(null);
+    setAssignments([]);
+    setOnline(false);
+    await SecureStore.deleteItemAsync('blaze.rider.token');
+    await SecureStore.deleteItemAsync('blaze.rider.profile');
+  }
   function button(label: string, onPress: () => void, alt = false, disabled = false) { return <Pressable onPress={onPress} disabled={disabled} style={[s.button, alt && s.secondary, disabled && { opacity: .45 }]}><Text style={s.buttonText}>{label}</Text></Pressable>; }
   function countdown(item: Assignment) { const remaining = Math.max(0, 60_000 - (now - new Date(item.assignedAt).getTime())); return `${Math.floor(remaining / 1000)}s`; }
 
@@ -74,7 +104,10 @@ export default function App() {
       const offer = item.status === 'ASSIGNED';
       return <View key={item.id} style={s.card}><View style={s.row}><View style={{ flex: 1 }}><Text style={s.eyebrow}>{offer ? 'NEW DELIVERY OFFER' : 'ORDER IN PROGRESS'}</Text><Text style={s.cardTitle}>Order #{item.order.orderNumber}</Text></View><Text style={[s.status, offer && { color: C.orange }]}>{item.status.replaceAll('_', ' ')}</Text></View>{offer && <Text style={s.timer}>Respond within {countdown(item)} <Text style={s.muted}>· countdown uses the server assignment time</Text></Text>}<View style={s.divider} /><Text style={s.label}>CUSTOMER</Text><Text style={s.body}>{item.order.customer.fullName}{item.order.customer.phone ? ` · ${item.order.customer.phone}` : ''}</Text><Text style={s.label}>DELIVERY ADDRESS</Text><Text style={s.body}>{item.order.address ? `${item.order.address.addressLine}, ${item.order.address.city} ${item.order.address.postalCode}` : 'Address unavailable'}</Text><Text style={s.label}>ORDER ITEMS</Text>{item.order.items.map((line, i) => <Text key={`${line.productName}-${i}`} style={s.body}>•  {line.quantity} × {line.productName}</Text>)}{offer ? <View style={s.row}>{button('Accept delivery', () => void respond(item, 'ACCEPT'), false, loading || !online)}{button('Decline', () => void respond(item, 'REJECT'), true, loading)}</View> : <View>{item.status === 'ACCEPTED' && button('I’ve arrived at the cafe', () => void advance(item, 'AT_RESTAURANT'), false, loading)}{item.status === 'AT_RESTAURANT' && button('Picked up the order', () => void advance(item, 'PICKED_UP'), false, loading)}{item.status === 'PICKED_UP' && button('Start delivery', () => void advance(item, 'OUT_FOR_DELIVERY'), false, loading)}{item.status === 'OUT_FOR_DELIVERY' && button('Mark delivered', () => Alert.alert('Confirm delivery', 'Mark this order as delivered?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Confirm', onPress: () => void advance(item, 'DELIVERED') }]), false, loading)}</View>}</View>;
     })}
-    <View style={s.card}><Text style={s.cardTitle}>Delivery history</Text><Text style={s.muted}>The current rider API provides active assignments only. Completed delivery history is not available in this app yet.</Text></View>
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Delivery history</Text>
+      <DeliveryHistory key={historyVersion} request={request} />
+    </View>
     <View style={s.card}><Text style={s.cardTitle}>App connection</Text><Text style={s.muted}>Current API: {apiUrl}</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}</View>
     <View style={s.card}><Text style={s.cardTitle}>Notifications</Text><Text style={s.muted}>Push notifications are not connected yet. Keep the app open to receive assignment updates.</Text></View>{button('Sign out', () => void signOut(), true)}
   </ScrollView></SafeAreaView>;

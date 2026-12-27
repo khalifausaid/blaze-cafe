@@ -53,6 +53,60 @@ router.patch('/availability', requireRider, async (req: RiderRequest, res) => {
   }
 });
 
+router.get('/history', requireRider, async (req: RiderRequest, res) => {
+  const { period = 'all', page = '1' } = req.query;
+  if (typeof period !== 'string' || !['all', 'today', 'week', 'month'].includes(period)
+      || typeof page !== 'string' || !/^[1-9]\d{0,5}$/.test(page)) {
+    return res.status(400).json({ success: false, message: 'Invalid history period or page.' });
+  }
+  try {
+    const rider = await prisma.deliveryRider.findUnique({
+      where: { userId: req.riderId },
+      select: { id: true, isActive: true, user: { select: { isActive: true } } },
+    });
+    if (!rider?.isActive || !rider.user.isActive) {
+      return res.status(403).json({ success: false, message: 'Active rider account required.' });
+    }
+
+    // India has a fixed UTC+05:30 offset. Compute calendar boundaries independently of server time zone.
+    const now = new Date();
+    const offset = 330 * 60_000;
+    const local = new Date(now.getTime() + offset);
+    const midnight = (day: number) =>
+      new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), day) - offset);
+    const starts = {
+      today: midnight(local.getUTCDate()),
+      week: midnight(local.getUTCDate() - (local.getUTCDay() + 6) % 7),
+      month: midnight(1),
+    };
+    const completed = { riderId: rider.id, status: 'DELIVERED' as const };
+    const since = (gte: Date) => ({ ...completed, deliveredAt: { gte, lte: now } });
+    const count = (start: Date) => prisma.deliveryAssignment.count({ where: since(start) });
+    const size = 10;
+    const [today, week, month, rows] = await prisma.$transaction([
+      count(starts.today), count(starts.week), count(starts.month),
+      prisma.deliveryAssignment.findMany({
+        where: period === 'all' ? completed : since(starts[period as keyof typeof starts]),
+        orderBy: [{ deliveredAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+        skip: (Number(page) - 1) * size,
+        take: size + 1,
+        select: {
+          id: true, deliveredAt: true, pickedUpAt: true,
+          order: { select: { orderNumber: true } },
+        },
+      }),
+    ], { isolationLevel: 'RepeatableRead' });
+    const deliveries = rows.slice(0, size).map(({ id, order, pickedUpAt, deliveredAt }) => ({
+      id, orderNumber: order.orderNumber, deliveredAt,
+      durationMinutes: pickedUpAt && deliveredAt && deliveredAt >= pickedUpAt
+        ? Math.round((deliveredAt.getTime() - pickedUpAt.getTime()) / 60_000) : null,
+    }));
+    return res.json({ success: true, counts: { today, week, month }, deliveries, hasMore: rows.length > size });
+  } catch {
+    return res.status(500).json({ success: false, message: 'Unable to load delivery history.' });
+  }
+});
+
 router.get('/assignments', requireRider, async (req: RiderRequest, res) => {
   try {
     const rider = await prisma.deliveryRider.findUnique({ where: { userId: req.riderId } });

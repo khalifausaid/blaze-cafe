@@ -28,7 +28,7 @@ Scan the QR code with Expo Go. When using a phone, set the app's API address to 
 - Customer push notifications and rider push notifications are not connected.
 - Rider offers refresh while the app is open. The 60-second countdown uses the assignment timestamp returned by the server.
 - Rider location sharing asks for foreground permission and runs only while the app is open with an active assignment. Background tracking requires a development build and additional platform setup; it is not claimed here.
-- The rider API returns active assignments only, so completed rider history is not shown.
+- Riders can filter completed deliveries by day, week (Monday onward), month or all time. Dates use India time. Average pickup-to-delivery time covers the visible page and excludes missing or inconsistent timestamps.
 - Rider location updates are saved to the existing `RiderLocation` table and can be viewed by the existing customer tracking endpoint.
 
 Run `npm run lint` and `npm run typecheck` in either app to check its source.
