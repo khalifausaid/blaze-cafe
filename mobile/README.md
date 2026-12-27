@@ -25,13 +25,28 @@ Scan the QR code with Expo Go. When using a phone, set the app's API address to 
 
 - Both apps use the existing API and database. No migration or database reset is needed.
 - Customer payment choices include cash on delivery and the existing demo UPI/card methods. Demo methods do not collect real money.
-- Customer push notifications are pending. Rider push is opt-in and requires a configured native build.
+- Customer and rider push alerts are opt-in. Each app needs its own configured native build.
 - Rider offers refresh while the app is open. The 60-second countdown uses the assignment timestamp returned by the server.
 - Rider location sharing defaults to foreground during an accepted delivery. Background sharing is optional per assignment and requires a new native Android or iOS build. Expo Go keeps foreground tracking.
 - Riders can filter completed deliveries by day, week (Monday onward), month or all time. Dates use India time. Average pickup-to-delivery time covers the visible page and excludes missing or inconsistent timestamps.
 - Rider location updates are saved to the existing `RiderLocation` table and can be viewed by the existing customer tracking endpoint.
 
 Run `npm run lint` and `npm run typecheck` in either app to check its source.
+
+## Customer order alerts
+
+Link the customer app to its own EAS project with the correct Android and iOS identifiers.
+Configure FCM and APNs in the build service and rebuild with the notifications plugin.
+In Account, enable order alerts. Test with a second customer on another device. Place an
+order, confirm and prepare it, then accept a rider offer and complete delivery. Verify the
+owner receives each alert once and tapping opens Orders. Test cancellation on another
+order, sign-out and opt-out. Unaccepted rider offers and GPS updates should stay silent.
+
+The API keeps one device per customer in memory until login expiry. Reopen the app
+after an API restart to restore registration. This is for a single server instance.
+Repeated stages for the same order are suppressed for 24 hours in that process.
+The API checks Expo tickets but does not track final delivery receipts or retry failed
+sends automatically. Live Orders remains available without notification permission.
 
 ## Rider background GPS
 

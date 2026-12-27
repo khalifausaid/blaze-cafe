@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
 import { closeOffer, registerDevice, removeDevice } from './riderPush.js';
 import { orderChanged } from './orderEvents.js';
+import { notifyCustomer } from './customerPush.js';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET ?? '';
@@ -252,6 +253,7 @@ router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, 
       return { status: 'REJECTED', orderId: assignment.orderId };
     }, { isolationLevel: 'Serializable' });
     orderChanged(result.orderId);
+    if (result.status === 'ACCEPTED') notifyCustomer(result.orderId, 'RIDER_ASSIGNED');
     if (result.status === 'REJECTED') await processReadyDeliveries();
     return res.json({ success: true, status: result.status });
   } catch (error) {
@@ -287,6 +289,7 @@ router.patch('/assignments/:id/status', requireRider, async (req: RiderRequest, 
       return updated;
     });
     orderChanged(result.orderId);
+    notifyCustomer(result.orderId, result.status);
     return res.json({ success: true, assignment: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';

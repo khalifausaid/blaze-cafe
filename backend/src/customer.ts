@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
 import { orderChanged } from './orderEvents.js';
+import { notifyCustomer, updateCustomerDevice } from './customerPush.js';
 
 const router = Router();
 
@@ -23,6 +24,7 @@ if (!JWT_SECRET) {
 
 type AuthenticatedRequest = Request & {
   customerId?: string;
+  expires?: number;
 };
 
 function requireCustomer(
@@ -54,6 +56,7 @@ function requireCustomer(
     }
 
     (req as AuthenticatedRequest).customerId = decoded.userId;
+    (req as AuthenticatedRequest).expires = Number(decoded.exp) * 1000;
     next();
   } catch {
     return res.status(401).json({
@@ -213,6 +216,17 @@ router.post('/login', async (req: Request, res: Response) => {
       message: 'Unable to log in.',
     });
   }
+});
+
+router.post('/notifications', requireCustomer, async (req, res) => {
+  const { address, enabled } = req.body ?? {};
+  const expires = (req as AuthenticatedRequest).expires;
+  if (typeof enabled !== 'boolean' || typeof address !== 'string' ||
+      !/^Expo(nent)?PushToken\[[\w-]{8,200}\]$/.test(address) || !expires) {
+    return res.status(400).json({ message: 'Invalid notification preference.' });
+  }
+  updateCustomerDevice(getCustomerId(req), address, expires, enabled);
+  return res.json({ success: true });
 });
 
 // GET MY PROFILE
@@ -780,6 +794,7 @@ router.post('/orders', requireCustomer, async (req, res) => {
     });
 
     orderChanged(order.id);
+    notifyCustomer(order.id, 'PLACED');
     return res.status(201).json({
       success: true,
       message: isDemoPayment

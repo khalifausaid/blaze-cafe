@@ -8,6 +8,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from './lib/prisma.js';
 import { closeOffer } from './riderPush.js';
 import { orderChanged } from './orderEvents.js';
+import { notifyCustomer } from './customerPush.js';
 
 const router = Router();
 
@@ -797,6 +798,7 @@ const updatedOrder = await prisma.$transaction(async (tx) => {
     }
 
     if (updatedOrder.cancelledRider) closeOffer(updatedOrder.cancelledRider, 'cancelled');
+    notifyCustomer(orderId, updatedOrder.order.status);
     orderChanged(orderId);
     return res.json({
       success: true,
@@ -1191,6 +1193,7 @@ router.patch('/orders/:id/delivery-status', requireAdmin, async (req, res) => {
     });
 
     orderChanged(orderId);
+    notifyCustomer(orderId, result.status === 'ACCEPTED' ? 'RIDER_ASSIGNED' : result.status);
     return res.json({
       success: true,
       message: 'Delivery status updated successfully.',

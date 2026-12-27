@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import { AppState, Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { router, useFocusEffect } from 'expo-router';
+import { useOrderAlerts } from './OrderAlerts';
 
 type Product = { id: string; name: string; description?: string | null; price: string | number; discountedPrice?: string | number | null; imageUrl?: string | null; isAvailable: boolean; category?: { name: string; slug: string }; };
 type Category = { id: string; name: string; slug: string };
@@ -144,8 +145,27 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
       socket.disconnect();
     };
   }, [apiUrl, refreshTracking, request, tab, token]));
-  async function saveApi() { const normalized = apiDraft.trim().replace(/\/$/, ''); if (!/^https?:\/\//.test(normalized)) return setError('API address must start with http:// or https://'); await SecureStore.setItemAsync('blaze.api.url', normalized); setApiUrl(normalized); setError('API address saved. Reconnecting…'); }
-  async function signOut() { await SecureStore.deleteItemAsync('blaze.customer.token'); setToken(''); setProfile(null); setOrders([]); setAddresses([]); setTracking(null); router.replace('/login'); }
+  const alerts = useOrderAlerts();
+  async function saveApi() {
+    const normalized = apiDraft.trim().replace(/\/$/, '');
+    if (!/^https?:\/\//.test(normalized)) return setError('API address must start with http:// or https://');
+    if (token && normalized !== apiUrl) return setError('Sign out before changing the API address.');
+    await SecureStore.setItemAsync('blaze.api.url', normalized);
+    setApiUrl(normalized);
+    setError('API address saved. Reconnecting…');
+  }
+  async function signOut() {
+    if (alerts && !(await alerts.disable())) {
+      Alert.alert('Alerts may still arrive', 'Disable notifications in phone settings until the session expires.');
+    }
+    await SecureStore.deleteItemAsync('blaze.customer.token');
+    setToken('');
+    setProfile(null);
+    setOrders([]);
+    setAddresses([]);
+    setTracking(null);
+    router.replace('/login');
+  }
 
   function button(label: string, onPress: () => void, secondary = false, disabled = false) { return <Pressable disabled={disabled} onPress={onPress} style={[s.button, secondary && s.secondary, disabled && { opacity: .45 }]}><Text style={s.buttonText}>{label}</Text></Pressable>; }
   function title(eyebrow: string, heading: string, sub?: string) { return <View style={s.heading}><Text style={s.eyebrow}>{eyebrow}</Text><Text style={s.h1}>{heading}</Text>{sub ? <Text style={s.sub}>{sub}</Text> : null}</View>; }
@@ -176,7 +196,17 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
       <Text style={s.muted}>Your orders will show here after checkout.</Text>
       </View>}
       {button('Refresh orders', () => void loadAccount(), true)}</>}
-    {tab === 'Account' && <>{title('YOUR BLAZE ACCOUNT', 'All yours.', 'Profile, saved delivery spots and app settings.')}{profile && <View style={s.panel}><Text style={s.productName}>Your profile</Text><TextInput placeholder="Full name" placeholderTextColor={C.muted} style={s.input} value={profileName} onChangeText={setProfileName} /><TextInput placeholder="Phone" placeholderTextColor={C.muted} style={s.input} keyboardType="phone-pad" value={profilePhone} onChangeText={setProfilePhone} /><Text style={s.muted}>{profile.email || ''}</Text>{button('Save profile', () => void saveProfile(), true, loading)}</View>}<View style={s.panel}><View style={s.row}><Text style={[s.productName, { flex: 1 }]}>Saved delivery addresses</Text>{button(showAddressForm ? 'Cancel' : 'Add address', () => setShowAddressForm(!showAddressForm), true)}</View>{showAddressForm && <>{(['label', 'addressLine', 'city', 'state', 'postalCode'] as const).map((key) => <TextInput key={key} placeholder={key === 'postalCode' ? 'Postal code' : key.replace(/[A-Z]/g, ch => ` ${ch.toLowerCase()}`).replace(/^\w/, ch => ch.toUpperCase())} placeholderTextColor={C.muted} style={s.input} value={addressForm[key]} onChangeText={value => setAddressForm(current => ({ ...current, [key]: value }))} keyboardType={key === 'postalCode' ? 'number-pad' : 'default'} />)}{button(loading ? 'Saving…' : 'Save address', () => void saveAddress(), false, loading)}</>}{addresses.length ? addresses.map(a => <View key={a.id} style={s.address}><Text style={s.productName}>{a.label || 'Address'}{a.isDefault ? ' · Default' : ''}</Text><Text style={s.muted}>{a.addressLine}, {a.city} {a.postalCode}</Text><Pressable onPress={() => void deleteAddress(a)}><Text style={{ color: '#FFB6AD', fontWeight: '700', fontSize: 12 }}>Remove address</Text></Pressable></View>) : <Text style={s.muted}>Add an address to place delivery orders.</Text>}</View><View style={s.panel}><Text style={s.productName}>App connection</Text><Text style={s.muted}>For a phone on Wi-Fi, use your computer’s local network address instead of localhost, for example http://192.168.1.20:5000/api.</Text><TextInput placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} style={s.input} autoCapitalize="none" value={apiDraft} onChangeText={setApiDraft} />{button('Save API address', () => void saveApi(), true)}</View><View style={s.panel}><Text style={s.productName}>Notifications</Text><Text style={s.muted}>Push notifications are not connected yet. Check order status in Orders.</Text></View>{button('Sign out', () => void signOut(), true)}</>}
+    {tab === 'Account' && <>{title('YOUR BLAZE ACCOUNT', 'All yours.', 'Profile, saved delivery spots and app settings.')}{profile && <View style={s.panel}><Text style={s.productName}>Your profile</Text><TextInput placeholder="Full name" placeholderTextColor={C.muted} style={s.input} value={profileName} onChangeText={setProfileName} /><TextInput placeholder="Phone" placeholderTextColor={C.muted} style={s.input} keyboardType="phone-pad" value={profilePhone} onChangeText={setProfilePhone} /><Text style={s.muted}>{profile.email || ''}</Text>{button('Save profile', () => void saveProfile(), true, loading)}</View>}<View style={s.panel}><View style={s.row}><Text style={[s.productName, { flex: 1 }]}>Saved delivery addresses</Text>{button(showAddressForm ? 'Cancel' : 'Add address', () => setShowAddressForm(!showAddressForm), true)}</View>{showAddressForm && <>{(['label', 'addressLine', 'city', 'state', 'postalCode'] as const).map((key) => <TextInput key={key} placeholder={key === 'postalCode' ? 'Postal code' : key.replace(/[A-Z]/g, ch => ` ${ch.toLowerCase()}`).replace(/^\w/, ch => ch.toUpperCase())} placeholderTextColor={C.muted} style={s.input} value={addressForm[key]} onChangeText={value => setAddressForm(current => ({ ...current, [key]: value }))} keyboardType={key === 'postalCode' ? 'number-pad' : 'default'} />)}{button(loading ? 'Saving…' : 'Save address', () => void saveAddress(), false, loading)}</>}{addresses.length ? addresses.map(a => <View key={a.id} style={s.address}><Text style={s.productName}>{a.label || 'Address'}{a.isDefault ? ' · Default' : ''}</Text><Text style={s.muted}>{a.addressLine}, {a.city} {a.postalCode}</Text><Pressable onPress={() => void deleteAddress(a)}><Text style={{ color: '#FFB6AD', fontWeight: '700', fontSize: 12 }}>Remove address</Text></Pressable></View>) : <Text style={s.muted}>Add an address to place delivery orders.</Text>}</View><View style={s.panel}><Text style={s.productName}>App connection</Text><Text style={s.muted}>For a phone on Wi-Fi, use your computer’s local network address instead of localhost, for example http://192.168.1.20:5000/api.</Text><TextInput placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} style={s.input} autoCapitalize="none" value={apiDraft} onChangeText={setApiDraft} />{button('Save API address', () => void saveApi(), true)}</View>
+      {alerts && <View style={s.panel}>
+        <Text style={s.productName}>Order notifications</Text>
+        <Text style={s.muted}>{alerts.message}</Text>
+        {alerts.supported && button(
+          alerts.busy ? 'Updating…' : alerts.enabled ? 'Turn off alerts' : 'Enable order alerts',
+          () => void alerts.toggle(), true, alerts.busy
+        )}
+      </View>}
+      {button('Sign out', () => void signOut(), true)}
+    </>}
   </ScrollView></SafeAreaView>;
 }
 

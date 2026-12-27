@@ -23,6 +23,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      ["expo-notifications", { "defaultChannel": "orders" }],
       "expo-secure-store",
       "expo-router"
     ]
