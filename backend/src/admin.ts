@@ -6,6 +6,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from './lib/prisma.js';
+import { closeOffer } from './riderPush.js';
 
 const router = Router();
 
@@ -757,6 +758,17 @@ const updatedOrder = await prisma.$transaction(async (tx) => {
     },
   });
 
+  if (status === 'CANCELLED' || status === 'REJECTED') {
+    const assignment = await tx.deliveryAssignment.findUnique({ where: { orderId } });
+    if (assignment && !['DELIVERED', 'CANCELLED'].includes(assignment.status)) {
+      const changed = await tx.deliveryAssignment.updateMany({
+        where: { id: assignment.id, riderId: assignment.riderId, status: assignment.status },
+        data: { status: 'CANCELLED' },
+      });
+      if (changed.count) return { order, cancelledRider: assignment.riderId };
+    }
+  }
+
   if (status === 'DELIVERED') {
     const assignment = await tx.deliveryAssignment.findUnique({
       where: { orderId },
@@ -773,7 +785,7 @@ const updatedOrder = await prisma.$transaction(async (tx) => {
     }
   }
 
-  return order;
+  return { order, cancelledRider: null };
 });
 
     if (!updatedOrder) {
@@ -783,10 +795,11 @@ const updatedOrder = await prisma.$transaction(async (tx) => {
       });
     }
 
+    if (updatedOrder.cancelledRider) closeOffer(updatedOrder.cancelledRider, 'cancelled');
     return res.json({
       success: true,
       message: 'Order status updated successfully.',
-      order: updatedOrder,
+      order: updatedOrder.order,
     });
   } catch (error) {
     console.error('Admin update order status error:', error);

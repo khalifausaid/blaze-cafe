@@ -2,12 +2,13 @@ import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
+import { closeOffer, registerDevice, removeDevice } from './riderPush.js';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET ?? '';
 if (!JWT_SECRET) throw new Error('JWT_SECRET is missing from backend .env');
 
-type RiderRequest = Request & { riderId?: string };
+type RiderRequest = Request & { riderId?: string; expires?: number };
 const activeStatuses = ['ASSIGNED', 'ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'] as const;
 const OFFER_NOTE = 'RIDER_OFFER:';
 const ALERT_NOTE = 'RIDER_ALERT:';
@@ -19,6 +20,7 @@ function requireRider(req: RiderRequest, res: Response, next: NextFunction) {
     const decoded = jwt.verify(authorization.slice(7), JWT_SECRET) as jwt.JwtPayload;
     if (decoded.role !== 'RIDER' || typeof decoded.userId !== 'string') return res.status(403).json({ success: false, message: 'Rider access required.' });
     req.riderId = decoded.userId;
+    req.expires = Number(decoded.exp) * 1000;
     next();
   } catch {
     return res.status(401).json({ success: false, message: 'Your session is invalid or expired. Please sign in again.' });
@@ -50,6 +52,28 @@ router.patch('/availability', requireRider, async (req: RiderRequest, res) => {
   } catch (error) {
     console.error('Rider availability update error:', error);
     return res.status(500).json({ success: false, message: 'Unable to update availability.' });
+  }
+});
+
+router.post('/notifications', requireRider, async (req: RiderRequest, res) => {
+  const { address, enabled } = req.body ?? {};
+  if (typeof enabled !== 'boolean' || typeof address !== 'string' ||
+      !/^Expo(nent)?PushToken\[[\w-]{8,200}\]$/.test(address) || !req.expires) {
+    return res.status(400).json({ success: false, message: 'Invalid notification settings.' });
+  }
+  try {
+    const rider = await prisma.deliveryRider.findUnique({
+      where: { userId: req.riderId },
+      select: { id: true, isActive: true, user: { select: { isActive: true } } },
+    });
+    if (!rider || (enabled && (!rider.isActive || !rider.user.isActive))) {
+      return res.status(403).json({ success: false, message: 'Active rider required.' });
+    }
+    if (enabled) registerDevice(rider.id, address, req.expires);
+    else removeDevice(rider.id, address);
+    return res.json({ success: true });
+  } catch {
+    return res.status(500).json({ success: false, message: 'Unable to update notifications.' });
   }
 });
 
@@ -223,7 +247,9 @@ export async function processReadyDeliveries() {
   const readyOrders = await prisma.order.findMany({ where: { orderType: 'DELIVERY', status: 'READY' }, include: { deliveryAssignment: true, statusHistory: { orderBy: { createdAt: 'asc' } } }, orderBy: { createdAt: 'asc' } });
   for (const order of readyOrders) {
     try {
-      await prisma.$transaction(async (tx) => {
+      const expiredRider = await prisma.$transaction(async (tx) => {
+        const latest = await tx.order.findUnique({ where: { id: order.id }, select: { status: true } });
+        if (latest?.status !== 'READY') return;
         let offerExpired = false;
         const current = await tx.deliveryAssignment.findUnique({ where: { orderId: order.id } });
         if (current && current.status !== 'CANCELLED') {
@@ -239,14 +265,16 @@ export async function processReadyDeliveries() {
         if (!rider) {
           const lastAlert = history.filter((entry) => entry.note === `${ALERT_NOTE}open` || entry.note === `${ALERT_NOTE}resolved`).at(-1);
           if (lastAlert?.note !== `${ALERT_NOTE}open` && (!lastAlert || offerExpired)) await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'READY', note: `${ALERT_NOTE}open` } });
-          return;
+          return offerExpired ? current?.riderId : undefined;
         }
         if (current) await tx.deliveryAssignment.update({ where: { id: current.id }, data: { riderId: rider.id, status: 'ASSIGNED', assignedAt: new Date(), pickedUpAt: null, deliveredAt: null } });
         else await tx.deliveryAssignment.create({ data: { orderId: order.id, riderId: rider.id, status: 'ASSIGNED' } });
         await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${OFFER_NOTE}${rider.id}:sent` } });
         const lastAlert = history.filter((entry) => entry.note === `${ALERT_NOTE}open` || entry.note === `${ALERT_NOTE}resolved`).at(-1);
         if (lastAlert?.note === `${ALERT_NOTE}open`) await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${ALERT_NOTE}resolved` } });
+        return offerExpired ? current?.riderId : undefined;
       }, { isolationLevel: 'Serializable' });
+      if (expiredRider) closeOffer(expiredRider, 'expired');
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'P2034')) console.error('Automatic rider assignment error:', error);
     }

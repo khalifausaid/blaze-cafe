@@ -5,6 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import adminRouter from './admin.js';
 import riderRouter, { processReadyDeliveries } from './rider.js';
+import { scanOffers } from './riderPush.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
@@ -131,7 +132,9 @@ let activeScan: Promise<void> | undefined;
 function scanDeliveries() {
   if (!activeScan) {
     activeScan = processReadyDeliveries()
-      .then(() => undefined)
+      .then(() => {
+        void scanOffers().catch(() => console.warn('Rider notification scan failed.'));
+      })
       .catch(() => console.error('Rider assignment scan failed.'))
       .finally(() => { activeScan = undefined; });
   }

@@ -25,10 +25,28 @@ Scan the QR code with Expo Go. When using a phone, set the app's API address to 
 
 - Both apps use the existing API and database. No migration or database reset is needed.
 - Customer payment choices include cash on delivery and the existing demo UPI/card methods. Demo methods do not collect real money.
-- Customer push notifications and rider push notifications are not connected.
+- Customer push notifications are pending. Rider push is opt-in and requires a configured native build.
 - Rider offers refresh while the app is open. The 60-second countdown uses the assignment timestamp returned by the server.
 - Rider location sharing asks for foreground permission and runs only while the app is open with an active assignment. Background tracking requires a development build and additional platform setup; it is not claimed here.
 - Riders can filter completed deliveries by day, week (Monday onward), month or all time. Dates use India time. Average pickup-to-delivery time covers the visible page and excludes missing or inconsistent timestamps.
 - Rider location updates are saved to the existing `RiderLocation` table and can be viewed by the existing customer tracking endpoint.
 
 Run `npm run lint` and `npm run typecheck` in either app to check its source.
+
+## Rider delivery alerts
+
+Link the rider app to its EAS project, set the registered Android and iOS application identifiers,
+and configure FCM v1 and APNs through the project owner's build service. Follow the
+[Expo setup guide](https://docs.expo.dev/push-notifications/push-notifications-setup/).
+Rebuild the native app after adding the notifications plugin. Expo Go and web retain foreground polling.
+
+On a test device, sign in, enable delivery alerts, go online and background the app.
+Check both manual and automatic offers. Expect a new offer and one reminder around 30 seconds
+if still pending. Acceptance or rejection should stop reminders. At 60 seconds verify expiry
+and reassignment. Cancel another order from admin and verify the rider is notified and released.
+Check sign-out and opt-out before switching riders. OS delivery can be delayed or suppressed.
+
+This version uses one device per rider and one API instance. Registrations expire with the
+rider session and reset on server restart. Reopen the app to register again. Push tickets
+are checked at send time, but provider delivery receipts are not tracked. Use a persistent
+device registry and shared event deduplication before scaling beyond one API process.

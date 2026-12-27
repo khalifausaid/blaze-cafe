@@ -3,6 +3,7 @@ import { Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, S
 import * as SecureStore from 'expo-secure-store';
 import * as Location from 'expo-location';
 import DeliveryHistory from './DeliveryHistory';
+import { useDeliveryAlerts } from './useDeliveryAlerts';
 
 type Assignment = { id: string; status: string; assignedAt: string; order: { id: string; orderNumber: string; totalAmount: string | number; customer: { fullName: string; phone?: string | null }; items: { productName: string; quantity: number }[]; address?: { addressLine: string; city: string; postalCode: string } | null } };
 const C = { bg: '#090909', panel: '#171717', card: '#202020', blue: '#3155FF', violet: '#7047FF', text: '#F6F6F6', muted: '#A4A4AA', line: '#303036', green: '#72D6A1', orange: '#FFB25C', red: '#FF9E91' };
@@ -81,8 +82,19 @@ export default function App() {
       setLoading(false);
     }
   }
-  async function saveApi() { const value = apiDraft.trim().replace(/\/$/, ''); if (!/^https?:\/\//.test(value)) return setError('API address must start with http:// or https://'); await SecureStore.setItemAsync('blaze.api.url', value); setApiUrl(value); setError('API address saved.'); }
+  const alerts = useDeliveryAlerts(token && rider?.id ? rider.id + '@' + apiUrl : undefined, request, load);
+  async function saveApi() {
+    const value = apiDraft.trim().replace(/\/$/, '');
+    if (!/^https?:\/\//.test(value)) return setError('API address must start with http:// or https://');
+    if (token && value !== apiUrl) return setError('Sign out before changing the API address.');
+    await SecureStore.setItemAsync('blaze.api.url', value);
+    setApiUrl(value);
+    setError('API address saved.');
+  }
   async function signOut() {
+    if (alerts.supported && !(await alerts.disable())) {
+      Alert.alert('Alerts may still arrive', 'Turn off notifications in phone settings if needed.');
+    }
     setToken('');
     setRider(null);
     setAssignments([]);
@@ -109,7 +121,15 @@ export default function App() {
       <DeliveryHistory key={historyVersion} request={request} />
     </View>
     <View style={s.card}><Text style={s.cardTitle}>App connection</Text><Text style={s.muted}>Current API: {apiUrl}</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}</View>
-    <View style={s.card}><Text style={s.cardTitle}>Notifications</Text><Text style={s.muted}>Push notifications are not connected yet. Keep the app open to receive assignment updates.</Text></View>{button('Sign out', () => void signOut(), true)}
+    <View style={s.card}>
+      <Text style={s.cardTitle}>Delivery alerts</Text>
+      <Text style={s.muted}>{alerts.message}</Text>
+      {alerts.supported && button(
+        alerts.busy ? 'Updating…' : alerts.enabled ? 'Turn off alerts' : 'Enable alerts',
+        () => alerts.enabled ? void alerts.disable() : void alerts.enable(), true, alerts.busy
+      )}
+    </View>
+    {button('Sign out', () => void signOut(), true)}
   </ScrollView></SafeAreaView>;
 }
 

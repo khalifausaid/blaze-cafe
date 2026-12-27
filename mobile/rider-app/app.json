@@ -23,6 +23,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      ["expo-notifications", { "defaultChannel": "deliveries" }],
       "expo-secure-store",
       [
         "expo-location",
