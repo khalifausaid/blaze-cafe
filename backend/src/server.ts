@@ -6,6 +6,7 @@ import cors from 'cors';
 import adminRouter from './admin.js';
 import riderRouter, { processReadyDeliveries } from './rider.js';
 import { scanOffers } from './riderPush.js';
+import { attachOrderEvents } from './orderEvents.js';
 import { prisma } from './lib/prisma.js';
 
 const app = express();
@@ -149,6 +150,11 @@ const server = app.listen(PORT, () => {
   console.log(`🔥 BLAZE CAFE API running at http://localhost:${PORT}`);
 });
 
+const events = attachOrderEvents(server, process.env.JWT_SECRET!, async id => {
+  const order = await prisma.order.findUnique({ where: { id }, select: { customerId: true } });
+  return order?.customerId;
+});
+
 let shuttingDown = false;
 async function shutdown() {
   if (shuttingDown) return;
@@ -160,9 +166,7 @@ async function shutdown() {
   }, 10_000);
   timeout.unref();
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    });
+    await events.close();
     await activeScan;
     await prisma.$disconnect();
   } catch {

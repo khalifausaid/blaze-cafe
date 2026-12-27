@@ -7,6 +7,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { prisma } from './lib/prisma.js';
 import { closeOffer } from './riderPush.js';
+import { orderChanged } from './orderEvents.js';
 
 const router = Router();
 
@@ -796,6 +797,7 @@ const updatedOrder = await prisma.$transaction(async (tx) => {
     }
 
     if (updatedOrder.cancelledRider) closeOffer(updatedOrder.cancelledRider, 'cancelled');
+    orderChanged(orderId);
     return res.json({
       success: true,
       message: 'Order status updated successfully.',
@@ -1050,6 +1052,7 @@ router.post('/orders/:id/assign-rider', requireAdmin, async (req, res) => {
       return assignment;
     });
 
+    orderChanged(orderId);
     return res.json({
       success: true,
       message: 'Rider assigned successfully.',
@@ -1187,6 +1190,7 @@ router.patch('/orders/:id/delivery-status', requireAdmin, async (req, res) => {
       return updatedAssignment;
     });
 
+    orderChanged(orderId);
     return res.json({
       success: true,
       message: 'Delivery status updated successfully.',
@@ -1273,6 +1277,7 @@ router.post('/orders/:id/location', requireAdmin, async (req, res) => {
       },
     });
 
+    orderChanged(orderId, 'location');
     return res.status(201).json({
       success: true,
       message: 'Rider location updated successfully.',

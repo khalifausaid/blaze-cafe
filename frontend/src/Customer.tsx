@@ -1,5 +1,5 @@
-import DeliveryMap from './DeliveryMap';
-import { useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { io } from 'socket.io-client';
 import {
   UserRound,
   MapPin,
@@ -15,6 +15,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 
+const DeliveryMap = lazy(() => import('./DeliveryMap'));
 const API_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -115,6 +116,10 @@ export default function Customer() {
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState('');
+  const [live, setLive] = useState(false);
+  const selectedOrder = useRef<string | null>(null);
+  const trackingVersion = useRef(0);
+  const ordersVersion = useRef(0);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -156,7 +161,20 @@ export default function Customer() {
     return data;
   }
 
+  function closeTracking() {
+    selectedOrder.current = null;
+    trackingVersion.current++;
+    setTrackingOrderId(null);
+    setTracking(null);
+    setTrackingError('');
+    setTrackingLoading(false);
+  }
+
   function logout() {
+    closeTracking();
+    ordersVersion.current++;
+    setOrders([]);
+    setOrdersLoading(false);
     localStorage.removeItem('blaze_customer_token');
     setToken('');
     setUser(null);
@@ -200,10 +218,11 @@ export default function Customer() {
     }
   }
 
-  async function loadOrders(currentToken = token) {
+  async function loadOrders(currentToken = token, silent = false) {
+    const version = ++ordersVersion.current;
     if (!currentToken) return;
 
-    setOrdersLoading(true);
+    if (!silent) setOrdersLoading(true);
 
     try {
 
@@ -219,20 +238,27 @@ export default function Customer() {
         throw new Error(data.message || 'Unable to load orders.');
       }
 
-      setOrders(data.orders || []);
+      if (version === ordersVersion.current) setOrders(data.orders || []);
     } catch (err) {
+      if (version !== ordersVersion.current) return;
       setError(
         err instanceof Error ? err.message : 'Unable to load your orders.'
       );
     } finally {
-      setOrdersLoading(false);
+      if (version === ordersVersion.current) setOrdersLoading(false);
     }
   }
   async function loadTracking(orderId: string, currentToken = token) {
   if (!currentToken || !orderId) return;
 
-  setTrackingLoading(true);
-  setTrackingError('');
+  const version = ++trackingVersion.current;
+  if (selectedOrder.current !== orderId) {
+    selectedOrder.current = orderId;
+    setTracking(null);
+    setTrackingOrderId(orderId);
+    setTrackingLoading(true);
+    setTrackingError('');
+  }
 
   try {
     const response = await fetch(
@@ -245,26 +271,28 @@ export default function Customer() {
     );
 
     const data = await response.json();
-
+    if (version !== trackingVersion.current) return;
     if (response.status === 401) {
       logout();
-      throw new Error('Your session expired. Please sign in again.');
+      setError('Your session expired. Please sign in again.');
+      return;
     }
 
     if (!response.ok) {
       throw new Error(data.message || 'Unable to load delivery tracking.');
     }
 
+    setTrackingError('');
     setTracking(data.tracking);
-    setTrackingOrderId(orderId);
   } catch (err) {
+    if (version !== trackingVersion.current) return;
     setTrackingError(
       err instanceof Error
         ? err.message
         : 'Unable to load delivery tracking.'
     );
   } finally {
-    setTrackingLoading(false);
+    if (version === trackingVersion.current) setTrackingLoading(false);
   }
 }
 
@@ -276,31 +304,40 @@ export default function Customer() {
 }, []);
 
 
-useEffect(() => {
-  if (!token) return;
-
-  // Refresh customer orders every 5 seconds
-  const ordersInterval = window.setInterval(() => {
-    void loadOrders(token);
-  }, 5000);
-
-  return () => {
-    window.clearInterval(ordersInterval);
-  };
-}, [token]);
-
-useEffect(() => {
-  if (!token || !trackingOrderId) return;
-
-  // Refresh delivery tracking every 5 seconds
-  const trackingInterval = window.setInterval(() => {
-    void loadTracking(trackingOrderId, token);
-  }, 5000);
-
-  return () => {
-    window.clearInterval(trackingInterval);
-  };
-}, [trackingOrderId, token]);
+  useEffect(() => {
+    if (!token) return;
+    const api = new URL(API_URL, window.location.href);
+    const socket = io(api.origin, {
+      path: api.pathname.replace(/\/$/, '') + '/socket.io',
+      auth: { token },
+    });
+    function refresh() {
+      void loadOrders(token, true);
+      if (selectedOrder.current) void loadTracking(selectedOrder.current, token);
+    }
+    socket.on('connect', () => {
+      setLive(true);
+      refresh();
+    });
+    socket.on('disconnect', () => setLive(false));
+    socket.on('order:changed', ({ orderId, kind }) => {
+      if (kind === 'status') void loadOrders(token, true);
+      if (orderId === selectedOrder.current) void loadTracking(orderId, token);
+    });
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(() => {
+      if (!socket.connected && !document.hidden) refresh();
+    }, 5000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+      socket.removeAllListeners();
+      socket.disconnect();
+      setLive(false);
+    };
+  }, [token]);
 
 
   async function authenticate(event: FormEvent<HTMLFormElement>) {
@@ -857,9 +894,7 @@ useEffect(() => {
     className="customer-track-button"
     onClick={() => {
       if (trackingOrderId === order.id) {
-        setTrackingOrderId(null);
-        setTracking(null);
-        setTrackingError('');
+        closeTracking();
       } else {
         loadTracking(order.id);
       }
@@ -884,7 +919,7 @@ useEffect(() => {
       </div>
       <span className="tracking-live-badge">
         <span className="tracking-live-dot"></span>
-        Tracking
+        {live ? 'Live updates' : 'Auto-refresh'}
       </span>
     </div>
 
@@ -953,13 +988,15 @@ useEffect(() => {
     Rider Location on Map
   </h4>
 
+  <Suspense fallback={<p>Loading map…</p>}>
   <DeliveryMap
     latitude={tracking.latestLocation?.latitude ?? null}
     longitude={tracking.latestLocation?.longitude ?? null}
   />
+  </Suspense>
 
   <p className="tracking-map-note">
-    Rider location is based on the latest simulated location update.
+    The map shows the latest location shared for this delivery.
   </p>
 </div>
 

@@ -2,6 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
+import { orderChanged } from './orderEvents.js';
 
 const router = Router();
 
@@ -778,6 +779,7 @@ router.post('/orders', requireCustomer, async (req, res) => {
       });
     });
 
+    orderChanged(order.id);
     return res.status(201).json({
       success: true,
       message: isDemoPayment
@@ -930,7 +932,10 @@ router.get('/orders/:id/tracking', requireCustomer, async (req, res) => {
             }
           : null,
         deliveryStatus: currentAssignment?.status ?? null,
-        latestLocation: currentAssignment?.locations[0] ?? null,
+        latestLocation: currentAssignment?.locations.find(location =>
+          location.riderId === currentAssignment.riderId &&
+          location.recordedAt >= currentAssignment.assignedAt
+        ) ?? null,
         assignedAt: currentAssignment?.assignedAt ?? null,
         pickedUpAt: currentAssignment?.pickedUpAt ?? null,
         deliveredAt: currentAssignment?.deliveredAt ?? null,

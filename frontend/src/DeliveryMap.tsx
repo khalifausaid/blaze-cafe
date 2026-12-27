@@ -84,7 +84,7 @@ export default function DeliveryMap({
           <Popup>
             <strong>Your delivery rider</strong>
             <br />
-            Latest simulated location
+            Last shared location
           </Popup>
         </CircleMarker>
       </MapContainer>

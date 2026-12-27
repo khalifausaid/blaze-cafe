@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
 import { closeOffer, registerDevice, removeDevice } from './riderPush.js';
+import { orderChanged } from './orderEvents.js';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET ?? '';
@@ -169,6 +170,7 @@ router.post('/assignments/:id/location', requireRider, async (req: RiderRequest,
       data: { riderId: rider.id, assignmentId: assignment.id, latitude, longitude },
       select: { latitude: true, longitude: true, recordedAt: true },
     });
+    orderChanged(assignment.orderId, 'location');
     return res.json({ success: true, location });
   } catch (error) {
     console.error('Rider location update error:', error);
@@ -193,14 +195,15 @@ router.post('/assignments/:id/respond', requireRider, async (req: RiderRequest, 
         await tx.deliveryAssignment.update({ where: { id: assignment.id }, data: { status: 'ACCEPTED' } });
         await tx.order.update({ where: { id: assignment.orderId }, data: { status: 'RIDER_ASSIGNED' } });
         await tx.orderStatusHistory.create({ data: { orderId: assignment.orderId, status: 'RIDER_ASSIGNED', note: `Rider ${rider.id} accepted the delivery offer.` } });
-        return 'ACCEPTED';
+        return { status: 'ACCEPTED', orderId: assignment.orderId };
       }
       await tx.orderStatusHistory.create({ data: { orderId: assignment.orderId, status: 'READY', note: `${OFFER_NOTE}${rider.id}:rejected` } });
       await tx.deliveryAssignment.update({ where: { id: assignment.id }, data: { status: 'CANCELLED' } });
-      return 'REJECTED';
+      return { status: 'REJECTED', orderId: assignment.orderId };
     }, { isolationLevel: 'Serializable' });
-    if (result === 'REJECTED') await processReadyDeliveries();
-    return res.json({ success: true, status: result });
+    orderChanged(result.orderId);
+    if (result.status === 'REJECTED') await processReadyDeliveries();
+    return res.json({ success: true, status: result.status });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message === 'ASSIGNMENT_NOT_FOUND') return res.status(404).json({ success: false, message: 'Assignment not found.' });
@@ -233,6 +236,7 @@ router.patch('/assignments/:id/status', requireRider, async (req: RiderRequest, 
       }
       return updated;
     });
+    orderChanged(result.orderId);
     return res.json({ success: true, assignment: result });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
@@ -272,8 +276,9 @@ export async function processReadyDeliveries() {
         await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${OFFER_NOTE}${rider.id}:sent` } });
         const lastAlert = history.filter((entry) => entry.note === `${ALERT_NOTE}open` || entry.note === `${ALERT_NOTE}resolved`).at(-1);
         if (lastAlert?.note === `${ALERT_NOTE}open`) await tx.orderStatusHistory.create({ data: { orderId: order.id, status: 'RIDER_ASSIGNED', note: `${ALERT_NOTE}resolved` } });
-        return offerExpired ? current?.riderId : undefined;
+        return offerExpired ? current?.riderId : null;
       }, { isolationLevel: 'Serializable' });
+      if (expiredRider !== undefined) orderChanged(order.id);
       if (expiredRider) closeOffer(expiredRider, 'expired');
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'P2034')) console.error('Automatic rider assignment error:', error);

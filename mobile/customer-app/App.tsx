@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import { AppState, Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { router, useFocusEffect } from 'expo-router';
 
@@ -10,6 +11,9 @@ type Order = { id: string; orderNumber: string; status: string; totalAmount: num
 type CartLine = { product: Product; quantity: number };
 type Tab = 'Menu' | 'Cart' | 'Orders' | 'Account';
 let savedCart: Record<string, CartLine> = {};
+function clearSavedCart() {
+  savedCart = {};
+}
 const C = { bg: '#090909', panel: '#171717', card: '#202020', blue: '#3155FF', violet: '#7047FF', text: '#F6F6F6', muted: '#A4A4AA', line: '#303036', green: '#72D6A1', orange: '#FFB25C' };
 const money = (n: number | string) => `₹${Number(n).toFixed(0)}`;
 
@@ -52,18 +56,94 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
   useEffect(() => { void (async () => { const savedToken = await SecureStore.getItemAsync('blaze.customer.token'); const savedUrl = await SecureStore.getItemAsync('blaze.api.url'); if (savedUrl) { setApiUrl(savedUrl); setApiDraft(savedUrl); } if (savedToken) setToken(savedToken); })(); }, []);
   const loadMenu = useCallback(async () => { try { const [p, c] = await Promise.all([request('/products', {}, false), request('/categories', {}, false)]); setProducts((p.products || []).map((x: Product) => ({ ...x, isAvailable: !!x.isAvailable }))); setCategories(c.categories || []); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Menu could not load. Check the API address.'); } }, [request]);
   const loadAccount = useCallback(async () => { if (!token) return; try { const [a, o, me] = await Promise.all([request('/customer/addresses'), request('/customer/orders'), request('/customer/me')]); setAddresses(a.addresses || []); setOrders(o.orders || []); const customer = me.customer || me.user || me; setProfile(customer); setProfileName(customer.fullName || ''); setProfilePhone(customer.phone || ''); } catch (e) { if (e instanceof Error && /session|sign in|log in|login|token|expired/i.test(e.message)) { setToken(''); await SecureStore.deleteItemAsync('blaze.customer.token'); router.replace('/login'); } else setError(e instanceof Error ? e.message : 'Account data could not load.'); } }, [request, token]);
-  useEffect(() => { void loadMenu(); }, [loadMenu]);
-  useEffect(() => { void loadAccount(); }, [loadAccount]);
+  useEffect(() => {
+    const timer = setTimeout(() => void loadMenu(), 0);
+    return () => clearTimeout(timer);
+  }, [loadMenu]);
+  useEffect(() => {
+    const timer = setTimeout(() => void loadAccount(), 0);
+    return () => clearTimeout(timer);
+  }, [loadAccount]);
   useFocusEffect(useCallback(() => { setCart(savedCart); }, []));
   const shownProducts = useMemo(() => products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) && (category === 'all' || p.category?.slug === category)), [products, search, category]);
   const lines = Object.values(cart); const subtotal = lines.reduce((sum, line) => sum + Number(line.product.discountedPrice ?? line.product.price) * line.quantity, 0);
   function add(product: Product, delta = 1) { setCart(current => { const q = (current[product.id]?.quantity || 0) + delta; if (q <= 0) { const next = { ...current }; delete next[product.id]; savedCart = next; return next; } if (q > 20) return current; const next = { ...current, [product.id]: { product, quantity: q } }; savedCart = next; return next; }); }
   async function signIn() { setLoading(true); setError(''); try { const data = await request(`/customer/${authMode === 'login' ? 'login' : 'register'}`, { method: 'POST', body: JSON.stringify(form) }, false); if (!data.token) throw new Error(data.message || 'Sign-in response did not include a session.'); await SecureStore.setItemAsync('blaze.customer.token', data.token); setToken(data.token); router.replace('/(tabs)'); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to sign in.'); } finally { setLoading(false); } }
-  async function checkout() { if (!lines.length) return; if (orderType === 'DELIVERY' && !addressId) return setError('Select a saved delivery address first.'); setLoading(true); setError(''); try { const data = await request('/customer/orders', { method: 'POST', body: JSON.stringify({ items: lines.map(x => ({ productId: x.product.id, quantity: x.quantity })), orderType, ...(orderType === 'DELIVERY' ? { addressId } : {}), paymentMethod, specialInstructions: '' }) }); savedCart = {}; setCart({}); await loadAccount(); router.push('/(tabs)/orders'); Alert.alert('Order placed', `Order ${data.order?.orderNumber || ''} was sent to the cafe.`); } catch (e) { setError(e instanceof Error ? e.message : 'Order could not be placed.'); } finally { setLoading(false); } }
+  async function checkout() { if (!lines.length) return; if (orderType === 'DELIVERY' && !addressId) return setError('Select a saved delivery address first.'); setLoading(true); setError(''); try { const data = await request('/customer/orders', { method: 'POST', body: JSON.stringify({ items: lines.map(x => ({ productId: x.product.id, quantity: x.quantity })), orderType, ...(orderType === 'DELIVERY' ? { addressId } : {}), paymentMethod, specialInstructions: '' }) }); clearSavedCart(); setCart({}); await loadAccount(); router.push('/(tabs)/orders'); Alert.alert('Order placed', `Order ${data.order?.orderNumber || ''} was sent to the cafe.`); } catch (e) { setError(e instanceof Error ? e.message : 'Order could not be placed.'); } finally { setLoading(false); } }
   async function saveProfile() { setLoading(true); try { const data = await request('/customer/me', { method: 'PATCH', body: JSON.stringify({ fullName: profileName, phone: profilePhone }) }); setProfile(data.user); setError('Profile updated.'); } catch (e) { setError(e instanceof Error ? e.message : 'Profile could not be updated.'); } finally { setLoading(false); } }
   async function saveAddress() { setLoading(true); try { const data = await request('/customer/addresses', { method: 'POST', body: JSON.stringify(addressForm) }); setAddresses(current => [data.address, ...current]); setAddressId(data.address.id); setShowAddressForm(false); setAddressForm({ label: 'Home', addressLine: '', city: '', state: '', postalCode: '' }); setError('Address saved.'); } catch (e) { setError(e instanceof Error ? e.message : 'Address could not be saved.'); } finally { setLoading(false); } }
   async function deleteAddress(address: Address) { Alert.alert('Remove saved address?', `${address.addressLine}, ${address.city}`, [{ text: 'Keep it', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: async () => { try { await request(`/customer/addresses/${address.id}`, { method: 'DELETE' }); setAddresses(current => current.filter(item => item.id !== address.id)); if (addressId === address.id) setAddressId(''); } catch (e) { setError(e instanceof Error ? e.message : 'Address could not be removed.'); } } }]); }
-  async function track(order: Order) { setLoading(true); setError(''); try { const data = await request(`/customer/orders/${order.id}/tracking`); setTracking(data.tracking); } catch (e) { setError(e instanceof Error ? e.message : 'Tracking is unavailable.'); } finally { setLoading(false); } }
+  const selected = useRef('');
+  const version = useRef(0);
+  const refreshTracking = useCallback(async (orderId: string) => {
+    const id = ++version.current;
+    try {
+      const data = await request(`/customer/orders/${orderId}/tracking`);
+      if (version.current === id) setTracking(data.tracking);
+    } catch (e) {
+      if (version.current === id) setError(e instanceof Error ? e.message : 'Tracking is unavailable.');
+    }
+  }, [request]);
+
+  function track(order: Order) {
+    if (selected.current !== order.id) setTracking(null);
+    selected.current = order.id;
+    setError('');
+    void refreshTracking(order.id);
+  }
+
+  useFocusEffect(useCallback(() => {
+    if (!token || tab !== 'Orders') return;
+    let api: URL;
+    try {
+      api = new URL(apiUrl);
+    } catch {
+      setError('Check the API address.');
+      return;
+    }
+    const socket = io(api.origin, {
+      path: api.pathname.replace(/\/$/, '') + '/socket.io',
+      auth: { token },
+      autoConnect: false,
+    });
+    let revision = 0;
+    async function refreshOrders() {
+      const id = ++revision;
+      try {
+        const data = await request('/customer/orders');
+        if (id === revision) setOrders(data.orders || []);
+      } catch {
+        if (id === revision) setError('Unable to refresh orders.');
+      }
+    }
+    function refresh() {
+      void refreshOrders();
+      if (selected.current) void refreshTracking(selected.current);
+    }
+    socket.on('connect', refresh);
+    socket.on('order:changed', ({ orderId, kind }) => {
+      if (kind === 'status') void refreshOrders();
+      if (orderId === selected.current) void refreshTracking(orderId);
+    });
+    socket.connect();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        socket.connect();
+        refresh();
+      } else if (state === 'background') socket.disconnect();
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active' && !socket.connected) refresh();
+    }, 5000);
+    return () => {
+      revision++;
+      version.current++;
+      clearInterval(timer);
+      subscription.remove();
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
+  }, [apiUrl, refreshTracking, request, tab, token]));
   async function saveApi() { const normalized = apiDraft.trim().replace(/\/$/, ''); if (!/^https?:\/\//.test(normalized)) return setError('API address must start with http:// or https://'); await SecureStore.setItemAsync('blaze.api.url', normalized); setApiUrl(normalized); setError('API address saved. Reconnecting…'); }
   async function signOut() { await SecureStore.deleteItemAsync('blaze.customer.token'); setToken(''); setProfile(null); setOrders([]); setAddresses([]); setTracking(null); router.replace('/login'); }
 
@@ -77,7 +157,25 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
     {error ? <Text style={s.error}>{error}</Text> : null}
     {tab === 'Menu' && <>{title('MADE FRESH · SERVED WITH FIRE', 'Find your flavour.', 'Explore the menu and make it yours.') }<TextInput placeholder="Search the menu" placeholderTextColor={C.muted} style={s.input} value={search} onChangeText={setSearch} /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}><Pressable onPress={() => setCategory('all')} style={[s.chip, category === 'all' && s.activeChip]}><Text style={s.chipText}>Everything</Text></Pressable>{categories.map(c => <Pressable key={c.id} onPress={() => setCategory(c.slug)} style={[s.chip, category === c.slug && s.activeChip]}><Text style={s.chipText}>{c.name}</Text></Pressable>)}</ScrollView>{shownProducts.length ? shownProducts.map(productCard) : <View style={s.panel}><Text style={s.productName}>No dishes found</Text><Text style={s.muted}>Try another search or category.</Text></View>}</>}
     {tab === 'Cart' && <>{title('YOUR BLAZE ORDER', 'The good stuff.', 'Check your items before checkout.')}{lines.length === 0 ? <View style={s.panel}><Text style={s.productName}>Your cart is waiting</Text><Text style={s.muted}>Add a dish from the menu to get started.</Text></View> : <>{lines.map(line => <View key={line.product.id} style={[s.panel, s.row]}><View style={{ flex: 1 }}><Text style={s.productName}>{line.product.name}</Text><Text style={s.muted}>{money(line.product.discountedPrice ?? line.product.price)} each</Text></View><View style={s.qty}><Pressable onPress={() => add(line.product, -1)}><Text style={s.qtyText}>−</Text></Pressable><Text style={s.qtyText}>{line.quantity}</Text><Pressable onPress={() => add(line.product)}><Text style={s.qtyText}>+</Text></Pressable></View></View>)}<View style={s.panel}><Text style={s.rowText}>Subtotal <Text style={s.price}>{money(subtotal)}</Text></Text><Text style={s.muted}>Taxes and final total are confirmed by the server at checkout.</Text></View><View style={s.panel}><Text style={s.productName}>Fulfilment</Text><View style={s.row}>{(['DELIVERY', 'PICKUP'] as const).map(x => <Pressable key={x} onPress={() => setOrderType(x)} style={[s.chip, orderType === x && s.activeChip]}><Text style={s.chipText}>{x === 'DELIVERY' ? 'Delivery' : 'Pickup'}</Text></Pressable>)}</View>{orderType === 'DELIVERY' && (addresses.length ? addresses.map(a => <Pressable key={a.id} onPress={() => setAddressId(a.id)} style={[s.address, addressId === a.id && s.selectedAddress]}><Text style={s.productName}>{a.label || 'Saved address'}</Text><Text style={s.muted}>{a.addressLine}, {a.city} {a.postalCode}</Text></Pressable>) : <Text style={s.muted}>Add a delivery address on the website first. This app currently uses saved addresses.</Text>)}</View><View style={s.panel}><Text style={s.productName}>Payment</Text><Text style={s.muted}>Demo methods are marked. No real payment is collected in this app.</Text>{(['CASH_ON_DELIVERY', 'DEMO_UPI', 'DEMO_CARD'] as const).map(method => <Pressable key={method} onPress={() => setPaymentMethod(method)} style={[s.address, paymentMethod === method && s.selectedAddress]}><Text style={s.chipText}>{paymentMethod === method ? '●  ' : '○  '}{method.replaceAll('_', ' ')}</Text></Pressable>)}</View>{button(loading ? 'Placing order…' : 'Place order', () => void checkout(), false, loading)}</>}</>}
-    {tab === 'Orders' && <>{title('YOUR ORDERS', 'Made it yours.', 'See status updates and delivery details.')}{tracking && <View style={s.panel}><Text style={s.eyebrow}>LIVE STATUS FROM THE CAFE</Text><Text style={s.h2}>Order {tracking.orderNumber}</Text><Text style={s.productName}>{String(tracking.orderStatus || '').replaceAll('_', ' ')}</Text>{tracking.rider ? <Text style={s.muted}>Rider: {tracking.rider.name} · {String(tracking.deliveryStatus || '').replaceAll('_', ' ')}</Text> : <Text style={s.muted}>A rider will appear here once the cafe assigns one.</Text>}{tracking.latestLocation ? <Text style={s.muted}>Latest shared rider location: {Number(tracking.latestLocation.latitude).toFixed(5)}, {Number(tracking.latestLocation.longitude).toFixed(5)} · {new Date(tracking.latestLocation.recordedAt).toLocaleTimeString()}</Text> : <Text style={s.muted}>No live rider location has been shared yet.</Text>}</View>}{orders.length ? orders.map(o => <View key={o.id} style={s.panel}><View style={s.row}><Text style={s.productName}>Order #{o.orderNumber}</Text><Text style={s.badge}>{String(o.status).replaceAll('_', ' ')}</Text></View><Text style={s.muted}>{new Date(o.createdAt).toLocaleDateString()} · {money(o.totalAmount)} · {o.paymentStatus}</Text>{o.orderType === 'DELIVERY' && button('View delivery status', () => void track(o), true)}</View>) : <View style={s.panel}><Text style={s.productName}>No orders yet</Text><Text style={s.muted}>Your orders will show here after checkout.</Text></View>}{button('Refresh orders', () => void loadAccount(), true)}</>}
+    {tab === 'Orders' && <>{title('YOUR ORDERS', 'Made it yours.', 'See status updates and delivery details.')}
+      {tracking && <View style={s.panel}>
+      <Text style={s.eyebrow}>DELIVERY STATUS</Text>
+      <Text style={s.h2}>Order {tracking.orderNumber}</Text>
+      <Text style={s.productName}>{String(tracking.orderStatus || '').replaceAll('_', ' ')}</Text>{tracking.rider ? <Text style={s.muted}>Rider: {tracking.rider.name} · {String(tracking.deliveryStatus || '').replaceAll('_', ' ')}</Text> : <Text style={s.muted}>No rider is currently assigned.</Text>}
+      {tracking.latestLocation ? <Text style={s.muted}>Latest shared rider location: {Number(tracking.latestLocation.latitude).toFixed(5)}, {Number(tracking.latestLocation.longitude).toFixed(5)} · {new Date(tracking.latestLocation.recordedAt).toLocaleTimeString()}</Text> : <Text style={s.muted}>No live rider location has been shared yet.</Text>}
+      </View>}
+      {orders.length ? orders.map(o => <View key={o.id} style={s.panel}><View style={s.row}>
+      <Text style={s.productName}>Order #{o.orderNumber}</Text>
+      <Text style={s.badge}>{String(o.status).replaceAll('_', ' ')}</Text>
+      </View>
+      <Text style={s.muted}>{new Date(o.createdAt).toLocaleDateString()} · {money(o.totalAmount)} · {o.paymentStatus}</Text>{o.orderType === 'DELIVERY' && <Pressable accessibilityRole="button" onPress={() => track(o)} style={[s.button, s.secondary]}>
+        <Text style={s.buttonText}>View delivery status</Text>
+      </Pressable>}
+      </View>) : <View style={s.panel}>
+      <Text style={s.productName}>No orders yet</Text>
+      <Text style={s.muted}>Your orders will show here after checkout.</Text>
+      </View>}
+      {button('Refresh orders', () => void loadAccount(), true)}</>}
     {tab === 'Account' && <>{title('YOUR BLAZE ACCOUNT', 'All yours.', 'Profile, saved delivery spots and app settings.')}{profile && <View style={s.panel}><Text style={s.productName}>Your profile</Text><TextInput placeholder="Full name" placeholderTextColor={C.muted} style={s.input} value={profileName} onChangeText={setProfileName} /><TextInput placeholder="Phone" placeholderTextColor={C.muted} style={s.input} keyboardType="phone-pad" value={profilePhone} onChangeText={setProfilePhone} /><Text style={s.muted}>{profile.email || ''}</Text>{button('Save profile', () => void saveProfile(), true, loading)}</View>}<View style={s.panel}><View style={s.row}><Text style={[s.productName, { flex: 1 }]}>Saved delivery addresses</Text>{button(showAddressForm ? 'Cancel' : 'Add address', () => setShowAddressForm(!showAddressForm), true)}</View>{showAddressForm && <>{(['label', 'addressLine', 'city', 'state', 'postalCode'] as const).map((key) => <TextInput key={key} placeholder={key === 'postalCode' ? 'Postal code' : key.replace(/[A-Z]/g, ch => ` ${ch.toLowerCase()}`).replace(/^\w/, ch => ch.toUpperCase())} placeholderTextColor={C.muted} style={s.input} value={addressForm[key]} onChangeText={value => setAddressForm(current => ({ ...current, [key]: value }))} keyboardType={key === 'postalCode' ? 'number-pad' : 'default'} />)}{button(loading ? 'Saving…' : 'Save address', () => void saveAddress(), false, loading)}</>}{addresses.length ? addresses.map(a => <View key={a.id} style={s.address}><Text style={s.productName}>{a.label || 'Address'}{a.isDefault ? ' · Default' : ''}</Text><Text style={s.muted}>{a.addressLine}, {a.city} {a.postalCode}</Text><Pressable onPress={() => void deleteAddress(a)}><Text style={{ color: '#FFB6AD', fontWeight: '700', fontSize: 12 }}>Remove address</Text></Pressable></View>) : <Text style={s.muted}>Add an address to place delivery orders.</Text>}</View><View style={s.panel}><Text style={s.productName}>App connection</Text><Text style={s.muted}>For a phone on Wi-Fi, use your computer’s local network address instead of localhost, for example http://192.168.1.20:5000/api.</Text><TextInput placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} style={s.input} autoCapitalize="none" value={apiDraft} onChangeText={setApiDraft} />{button('Save API address', () => void saveApi(), true)}</View><View style={s.panel}><Text style={s.productName}>Notifications</Text><Text style={s.muted}>Push notifications are not connected yet. Check order status in Orders.</Text></View>{button('Sign out', () => void signOut(), true)}</>}
   </ScrollView></SafeAreaView>;
 }
