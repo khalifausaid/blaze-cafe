@@ -132,10 +132,10 @@ export function LocationControls({ id, apiUrl, appState, request }: Props) {
 }
 
 const s = StyleSheet.create({
-  panel: { backgroundColor: '#171717', padding: 18, borderRadius: 18, gap: 10 },
+  panel: { backgroundColor: '#261d18', padding: 18, borderRadius: 18, gap: 10 },
   heading: { color: '#72D6A1', fontSize: 18, fontWeight: '700' },
   text: { color: '#D2D2DC', lineHeight: 21 },
   warning: { color: '#FFBD75' },
-  button: { backgroundColor: '#33333D', borderRadius: 12, minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
+  button: { backgroundColor: '#493428', borderRadius: 12, minHeight: 48, justifyContent: 'center', paddingHorizontal: 12 },
   label: { color: '#FAFAFC', fontWeight: '700', textAlign: 'center' },
 });

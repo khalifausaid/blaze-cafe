@@ -1,3 +1,3 @@
 import '../deliveryLocation';
 import { Stack } from 'expo-router';
-export default function RootLayout() { return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#090909' } }} />; }
+export default function RootLayout() { return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#15100e' } }} />; }

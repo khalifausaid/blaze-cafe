@@ -6,6 +6,11 @@ import Customer from './Customer';
 import Checkout from './Checkout';
 import Rider from './Rider';
 import './styles.css';
+import './cafe.css';
+
+if (localStorage.getItem('blaze_reduce_motion') === 'true') {
+  document.documentElement.dataset.motion = 'reduce';
+}
 
 const path = window.location.pathname;
 

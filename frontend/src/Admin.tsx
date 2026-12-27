@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { CafeCup } from './Supper';
 import {
   Flame,
   LayoutDashboard,
@@ -965,7 +966,7 @@ const kitchenReadyOrders = orders.filter(
       </aside>
 
       <main className="admin-main">
-        <header className="admin-topbar">
+        <header className="admin-topbar" key={activePage}>
           <div>
             <span className="admin-eyebrow">RESTAURANT CONTROL</span>
             <h1>
@@ -1004,10 +1005,10 @@ const kitchenReadyOrders = orders.filter(
           <section className="admin-welcome-panel">
             <div className="admin-welcome-copy">
               <span className="admin-welcome-kicker"><span className="admin-live-dot" /> BLAZE CAFE · OPERATIONS</span>
-              <h2>Your cafe, in good flow.</h2>
-              <p>A clear view of today’s menu, orders, and kitchen activity.</p>
+              <h2>Today at Blaze</h2>
+              <p>{openOrders} {openOrders === 1 ? 'order' : 'orders'} in progress · {availableProducts} of {products.length} menu items available</p>
             </div>
-            <div className="admin-welcome-mark"><Flame size={28} /><span>EST.<br />BLAZE</span></div>
+            <CafeCup />
           </section>
           <section className="admin-stats">
             <div className="admin-stat-card admin-stat-products">

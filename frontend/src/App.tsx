@@ -20,6 +20,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+import { Supper } from './Supper';
+
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -357,26 +359,26 @@ function App() {
         <section className="hero">
           <div className="hero-content">
             <span className="hero-label">
-              <Flame size={15} /> A LITTLE FIRE. A LOT OF FLAVOUR.
+              <Flame size={15} /> BLAZE CAFE · THE HOUSE MENU
             </span>
 
             <h1>
-              MADE WITH FIRE.
+              Big bites.
               <br />
-              <span>FULL OF FLAVOUR.</span>
+              <span>Bold flavour.</span>
             </h1>
 
             <p>
-              A neighbourhood cafe for bold bites, fresh favourites, and the little
-              moments that taste even better together.
+              Your neighbourhood cafe for crispy edges, fresh toppings and
+              long catch-ups over a table full of favourites.
             </p>
 
             <div className="hero-actions">
               <a href="#menu" className="hero-link">
                 Explore the menu <span>↗</span>
               </a>
-              <a href="#menu" className="hero-order-link">
-                Order now <ArrowRight size={16} />
+              <a href="#offers" className="hero-order-link">
+                See offers <ArrowRight size={16} />
               </a>
             </div>
 
@@ -386,8 +388,8 @@ function App() {
             </div>
           </div>
 
-          <div className="hero-visual" aria-label="A table full of delicious cafe favourites">
-            <div className="hero-photo" />
+          <div className="hero-visual">
+            <Supper />
             {featuredDish && (
               <article className="hero-floating-dish">
                 <div className="hero-floating-dish-image">
@@ -410,8 +412,7 @@ function App() {
                 </button>
               </article>
             )}
-            <div className="hero-sticker"><span>GOOD<br />MOOD</span><Flame size={18} /></div>
-            <div className="hero-caption"><span className="hero-caption-dot" /> Your next favourite is waiting</div>
+            <div className="hero-sticker" aria-hidden="true"><span>HOT &amp;<br />FRESH</span><Flame size={18} /></div>
           </div>
         </section>
 
@@ -424,13 +425,15 @@ function App() {
             <div className="category-showcase-heading">
               <div>
                 <span className="eyebrow">PICK YOUR MOOD</span>
-                <h2 id="category-showcase-title">Good things, by category.</h2>
+                <h2 id="category-showcase-title">What are you craving?</h2>
               </div>
               <a href="#menu">Browse the full menu <ArrowRight size={16} /></a>
             </div>
             <div className="category-showcase-grid">
               {categories.slice(0, 4).map((category, index) => {
-                const itemCount = products.filter((product) => product.category?.slug === category.slug).length;
+                const dishes = products.filter(product => product.category?.slug === category.slug);
+                const itemCount = dishes.length;
+                const cover = dishes.find(product => product.imageUrl)?.imageUrl;
                 return (
                   <button
                     className={'category-showcase-card category-showcase-card-' + (index + 1)}
@@ -445,6 +448,7 @@ function App() {
                     aria-label={'Browse ' + category.name + ', ' + itemCount + ' ' + (itemCount === 1 ? 'item' : 'items')}
                   >
                     <span className="category-showcase-index">{String(index + 1).padStart(2, '0')}</span>
+                    {cover && <img className="category-cover" src={cover} loading="lazy" alt="" />}
                     <strong>{category.name}</strong>
                     <span className="category-showcase-count">{itemCount} {itemCount === 1 ? 'dish' : 'dishes'}</span>
                     <ArrowRight size={18} aria-hidden="true" />
@@ -503,11 +507,11 @@ function App() {
         <section className="menu-section" id="menu">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">THE GOOD STUFF</span>
-              <h2>Find your next favourite.</h2>
+              <span className="eyebrow">FROM THE KITCHEN</span>
+              <h2>The menu</h2>
               <p>Freshly prepared, ready when the craving hits.</p>
             </div>
-            <span className="menu-count-badge"><Flame size={17} /> Pick your mood</span>
+            <span className="menu-count-badge"><Flame size={17} /> {products.length} on the menu</span>
           </div>
 
           <div className="menu-toolbar">
@@ -567,7 +571,7 @@ function App() {
           )}
 
           {!loading && !error && filteredProducts.length > 0 && (
-            <div className="product-grid" tabIndex={0} aria-label="Food menu, scroll horizontally to browse">
+            <div className="product-grid" aria-label="Food menu">
               {filteredProducts.map((product) => {
                 const price = Number(
                   product.discountedPrice ?? product.price

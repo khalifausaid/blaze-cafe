@@ -111,8 +111,8 @@ export default function DeliveryHistory({ request }: { request: (path: string) =
 const styles = StyleSheet.create({
   stack: { gap: 12 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  button: { minHeight: 46, justifyContent: 'center', backgroundColor: '#34343D', borderRadius: 12, paddingHorizontal: 12 },
-  selected: { backgroundColor: '#314DCC' },
+  button: { minHeight: 46, justifyContent: 'center', backgroundColor: '#493428', borderRadius: 12, paddingHorizontal: 12 },
+  selected: { backgroundColor: '#b53618' },
   title: { color: '#FAFAFC', fontWeight: '700' },
   detail: { color: '#C4C4CD', lineHeight: 21 },
   average: { color: '#72D6A1', fontWeight: '600' },
