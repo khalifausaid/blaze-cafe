@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from './lib/prisma.js';
 import { orderChanged } from './orderEvents.js';
+import { startTest, testAvailable, verifyTest } from './razorpayTest.js';
 import { notifyCustomer, updateCustomerDevice } from './customerPush.js';
 
 const router = Router();
@@ -552,7 +553,19 @@ if (!addressId) {
 // CUSTOMER ORDER CREATION
 // ------------------------------------------
 
-router.post('/orders', requireCustomer, async (req, res) => {
+router.get('/razorpay/test', requireCustomer, (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ enabled: testAvailable() });
+});
+
+router.post('/razorpay/test/verify', requireCustomer, (req, res) =>
+  verifyTest(getCustomerId(req), req.body, res)
+);
+
+router.post('/razorpay/test', requireCustomer, (req, res) => checkout(req, res, true));
+router.post('/orders', requireCustomer, (req, res) => checkout(req, res, false));
+
+async function checkout(req: Request, res: Response, preview: boolean) {
   try {
     const customerId = getCustomerId(req);
 
@@ -576,7 +589,7 @@ router.post('/orders', requireCustomer, async (req, res) => {
       return res.status(400).json({ message: 'Invalid order type.' });
     }
 
-    if (!['DEMO_UPI', 'DEMO_CARD', 'CASH_ON_DELIVERY'].includes(paymentMethod)) {
+    if (!preview && !['DEMO_UPI', 'DEMO_CARD', 'CASH_ON_DELIVERY'].includes(paymentMethod)) {
       return res.status(400).json({ message: 'Invalid payment method.' });
     }
 
@@ -692,6 +705,9 @@ router.post('/orders', requireCustomer, async (req, res) => {
         message: `Minimum order amount is ₹${Number(settings.minimumOrder).toFixed(2)}.`,
       });
     }
+
+    // A gateway test never enters the cafe order or inventory transaction.
+    if (preview) return startTest(customerId, totalAmount, res);
 
     // Demo payments are simulated. No real payment is processed.
     const isDemoPayment = paymentMethod !== 'CASH_ON_DELIVERY';
@@ -809,7 +825,7 @@ router.post('/orders', requireCustomer, async (req, res) => {
       message: error.message || 'Unable to place your order.',
     });
   }
-});
+}
 
 // ------------------------------------------
 // GET CUSTOMER ORDER HISTORY

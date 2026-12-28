@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import TestPayment from './TestPayment';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -324,9 +325,23 @@ export default function Checkout() {
               </div>
 
               <p className="checkout-demo-note">
-                Demo checkout only. No real payment will be processed.
+                Demo methods simulate payment. Cash is collected on delivery.
               </p>
             </div>
+
+            {token && cart.length > 0 && (
+              <TestPayment
+                api={API_URL}
+                token={token}
+                busy={loading}
+                onBusy={setLoading}
+                cart={{
+                  orderType,
+                  addressId: orderType === 'DELIVERY' ? addressId : undefined,
+                  items: cart.map(item => ({ productId: item.productId || item.id, quantity: item.quantity })),
+                }}
+              />
+            )}
 
             <div className="checkout-card">
               <h2>{orderType === 'DELIVERY' ? '4.' : '3.'} Special instructions</h2>
@@ -383,7 +398,7 @@ export default function Checkout() {
   onClick={placeOrder}
   disabled={loading}
 >
-  {loading ? 'Placing order...' : 'Place my order'}
+  {loading ? 'Please wait…' : 'Place my order'}
 </button>
 
             <button
