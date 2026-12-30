@@ -1,6 +1,8 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { secondsLeft } from './offerTime';
 import { RiderBanner } from './RiderBanner';
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, AppStateStatus, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, AppStateStatus, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { LocationControls } from './LocationControls';
 import { stopBackground } from './deliveryLocation';
@@ -32,16 +34,46 @@ export default function App() {
     if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
     return data;
   }, [apiUrl, token]);
-  const load = useCallback(async () => { if (!token) return; try { const data = await request('/rider/assignments'); setAssignments(data.assignments || []); setOnline(!!data.isOnline); setError(''); } catch (e) { setError(e instanceof Error ? e.message : 'Could not refresh assignments.'); } }, [request, token]);
+  const revision = useRef(0);
+  const load = useCallback(async () => {
+    if (!token) return;
+    const id = ++revision.current;
+    try {
+      const data = await request('/rider/assignments');
+      if (revision.current !== id) return;
+      setNow(Date.now());
+      setAssignments(data.assignments || []);
+      setOnline(!!data.isOnline);
+      setError('');
+    } catch (e) {
+      if (revision.current === id) setError(e instanceof Error ? e.message : 'Could not refresh assignments.');
+    }
+  }, [request, token]);
   useEffect(() => { void (async () => { const [savedToken, savedUrl, savedRider] = await Promise.all([SecureStore.getItemAsync('blaze.rider.token'), SecureStore.getItemAsync('blaze.api.url'), SecureStore.getItemAsync('blaze.rider.profile')]); if (savedUrl) { setApiUrl(savedUrl); setApiDraft(savedUrl); } if (savedRider) setRider(JSON.parse(savedRider)); if (savedToken) setToken(savedToken); })(); }, []);
   useEffect(() => {
-    if (!token) return;
+    if (!token || appState !== 'active') return;
+    const invalidate = () => { revision.current++; };
     const initial = setTimeout(() => void load(), 0);
-    return () => clearTimeout(initial);
-  }, [token, load]);
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
-  useEffect(() => { const sub = AppState.addEventListener('change', setAppState); return () => sub.remove(); }, []);
-  useEffect(() => { if (!token || appState !== 'active') return; const id = setInterval(() => void load(), 10_000); return () => clearInterval(id); }, [token, appState, load]);
+    const timer = setInterval(() => void load(), 10000);
+    return () => {
+      invalidate();
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, [token, appState, load]);
+  const ticking = assignments.some(a => a.status === 'ASSIGNED' && secondsLeft(a.assignedAt, now) > 0);
+  useEffect(() => {
+    if (!ticking || appState !== 'active') return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [ticking, appState]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      setAppState(state);
+      if (state === 'active') setNow(Date.now());
+    });
+    return () => sub.remove();
+  }, []);
   const activeAssignment = assignments.find(a => ['ACCEPTED', 'AT_RESTAURANT', 'PICKED_UP', 'OUT_FOR_DELIVERY'].includes(a.status));
   useEffect(() => {
     // A fresh app instance requires explicit opt-in again.
@@ -50,7 +82,25 @@ export default function App() {
 
   async function signIn() { setLoading(true); setError(''); try { const data = await request('/rider/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false); await SecureStore.setItemAsync('blaze.rider.token', data.token); await SecureStore.setItemAsync('blaze.rider.profile', JSON.stringify(data.rider)); setRider(data.rider); setOnline(!!data.rider.isOnline); setToken(data.token); } catch (e) { setError(e instanceof Error ? e.message : 'Sign-in failed.'); } finally { setLoading(false); } }
   async function toggleOnline() { setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
-  async function respond(item: Assignment, response: 'ACCEPT' | 'REJECT') { setLoading(true); setError(''); try { await request(`/rider/assignments/${item.id}/respond`, { method: 'POST', body: JSON.stringify({ response }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Response could not be sent.'); await load(); } finally { setLoading(false); } }
+  const respond = useCallback(async (item: Assignment, response: 'ACCEPT' | 'REJECT') => {
+    const pressedAt = Date.now();
+    if (!secondsLeft(item.assignedAt, pressedAt)) {
+      setNow(pressedAt);
+      await load();
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      await request(`/rider/assignments/${item.id}/respond`, { method: 'POST', body: JSON.stringify({ response }) });
+      await load();
+    } catch (e) {
+      await load();
+      setError(e instanceof Error ? e.message : 'Response could not be sent.');
+    } finally {
+      setLoading(false);
+    }
+  }, [load, request]);
   async function advance(item: Assignment, status: string) {
     setLoading(true);
     setError('');
@@ -92,16 +142,16 @@ export default function App() {
     await SecureStore.deleteItemAsync('blaze.rider.token');
     await SecureStore.deleteItemAsync('blaze.rider.profile');
   }
-  function button(label: string, onPress: () => void, alt = false, disabled = false) { return <Pressable onPress={onPress} disabled={disabled} style={[s.button, alt && s.secondary, disabled && { opacity: .78 }]}><Text style={s.buttonText}>{label}</Text></Pressable>; }
-  function countdown(item: Assignment) { const remaining = Math.max(0, 60_000 - (now - new Date(item.assignedAt).getTime())); return `${Math.floor(remaining / 1000)}s`; }
 
-  if (!token) return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><ScrollView contentContainerStyle={s.auth}><Text style={s.brand}>BLAZE<Text style={{ color: C.gold }}>.</Text></Text><Text style={s.eyebrow}>RIDER PARTNER APP</Text><Text style={s.h1}>Ready when you are.</Text><Text style={s.muted}>Sign in with the rider account created by the cafe admin.</Text><TextInput placeholder="Email" placeholderTextColor={C.muted} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} style={s.input} /><TextInput placeholder="Password" placeholderTextColor={C.muted} secureTextEntry value={password} onChangeText={setPassword} style={s.input} /><Text style={s.eyebrow}>BACKEND ADDRESS</Text><Text style={s.muted}>On a phone, replace localhost with your computer’s Wi-Fi network address.</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}{error ? <Text style={s.error}>{error}</Text> : null}{button(loading ? 'Signing in…' : 'Sign in', () => void signIn(), false, loading)}</ScrollView></SafeAreaView>;
+
+
+  if (!token) return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><ScrollView contentContainerStyle={s.auth}><Text style={s.brand}>BLAZE<Text style={{ color: C.gold }}>.</Text></Text><Text style={s.eyebrow}>RIDER PARTNER APP</Text><Text style={s.h1}>Ready when you are.</Text><Text style={s.muted}>Sign in with the rider account created by the cafe admin.</Text><TextInput placeholder="Email" placeholderTextColor={C.muted} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} style={s.input} /><TextInput placeholder="Password" placeholderTextColor={C.muted} secureTextEntry value={password} onChangeText={setPassword} style={s.input} /><Text style={s.eyebrow}>BACKEND ADDRESS</Text><Text style={s.muted}>On a phone, replace localhost with your computer’s Wi-Fi network address.</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} /><Action label="Save API address" onPress={() => void saveApi()} alt />{error ? <Text style={s.error}>{error}</Text> : null}<Action label={loading ? 'Signing in…' : 'Sign in'} onPress={() => void signIn()} disabled={loading} /></ScrollView></SafeAreaView>;
 
   return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><View style={s.top}><View><Text style={s.brand}>BLAZE<Text style={{ color: C.gold }}>.</Text></Text><Text style={s.muted}>RIDER PARTNER · {rider?.fullName || ''}</Text></View><View style={[s.onlineDot, online && { backgroundColor: C.green }]} /></View><ScrollView contentContainerStyle={s.content}>
     {error ? <Text style={s.error}>{error}</Text> : null}
     <View style={s.hero}>
       <RiderBanner online={online} />
-      <View style={s.row}>{button(online ? 'Go offline' : 'Go online', () => void toggleOnline(), !online, loading)}{button('Refresh', () => void load(), true, loading)}</View></View>
+      <View style={s.row}><Action label={online ? 'Go offline' : 'Go online'} onPress={() => void toggleOnline()} alt={!online} disabled={loading} /><Action label={'Refresh'} onPress={() => void load()} alt={true} disabled={loading} /></View></View>
     {token && activeAssignment && (
       <LocationControls
         key={activeAssignment.id + activeAssignment.assignedAt}
@@ -114,22 +164,20 @@ export default function App() {
     <View style={s.sectionHead}><Text style={s.sectionTitle}>Active offers</Text><Text style={s.count}>{assignments.length}</Text></View>
     {!assignments.length ? <View style={s.card}><Text style={s.cardTitle}>No delivery offers right now</Text><Text style={s.muted}>{online ? 'We’ll check again in a few seconds while this app stays open.' : 'Go online to become available for offers.'}</Text></View> : assignments.map(item => {
       const offer = item.status === 'ASSIGNED';
-      return <View key={item.id} style={[s.card,{borderLeftColor: offer ? C.gold : C.green, borderLeftWidth: 4}]}><View style={s.row}><View style={{ flex: 1 }}><Text style={s.eyebrow}>{offer ? 'NEW DELIVERY OFFER' : 'ORDER IN PROGRESS'}</Text><Text style={s.cardTitle}>Order #{item.order.orderNumber}</Text></View><Text style={[s.status, offer && { color: C.orange }]}>{item.status.replaceAll('_', ' ')}</Text></View>{offer && <Text style={s.timer}>Respond within {countdown(item)} <Text style={s.muted}>· countdown uses the server assignment time</Text></Text>}<View style={s.divider} /><Text style={s.label}>CUSTOMER</Text><Text style={s.body}>{item.order.customer.fullName}{item.order.customer.phone ? ` · ${item.order.customer.phone}` : ''}</Text><Text style={s.label}>DELIVERY ADDRESS</Text><Text style={s.body}>{item.order.address ? `${item.order.address.addressLine}, ${item.order.address.city} ${item.order.address.postalCode}` : 'Address unavailable'}</Text><Text style={s.label}>ORDER ITEMS</Text>{item.order.items.map((line, i) => <Text key={`${line.productName}-${i}`} style={s.body}>•  {line.quantity} × {line.productName}</Text>)}{offer ? <View style={s.row}>{button('Accept delivery', () => void respond(item, 'ACCEPT'), false, loading || !online)}{button('Decline', () => void respond(item, 'REJECT'), true, loading)}</View> : <View>{item.status === 'ACCEPTED' && button('I’ve arrived at the cafe', () => void advance(item, 'AT_RESTAURANT'), false, loading)}{item.status === 'AT_RESTAURANT' && button('Picked up the order', () => void advance(item, 'PICKED_UP'), false, loading)}{item.status === 'PICKED_UP' && button('Start delivery', () => void advance(item, 'OUT_FOR_DELIVERY'), false, loading)}{item.status === 'OUT_FOR_DELIVERY' && button('Mark delivered', () => Alert.alert('Confirm delivery', 'Mark this order as delivered?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Confirm', onPress: () => void advance(item, 'DELIVERED') }]), false, loading)}</View>}</View>;
+      const remaining = secondsLeft(item.assignedAt, now);
+      return <View key={item.id} style={[s.card,{borderLeftColor: offer ? C.gold : C.green, borderLeftWidth: 4}]}><View style={s.row}><View style={{ flex: 1 }}><Text style={s.eyebrow}>{offer ? 'NEW DELIVERY OFFER' : 'ORDER IN PROGRESS'}</Text><Text style={s.cardTitle}>Order #{item.order.orderNumber}</Text></View><Text style={[s.status, offer && { color: C.orange }]}>{item.status.replaceAll('_', ' ')}</Text></View>{offer && <Text style={s.timer}>{remaining ? 'Respond within ' + remaining + 's' : 'Offer expired'} <Text style={s.muted}>· countdown uses the server assignment time</Text></Text>}<View style={s.divider} /><Text style={s.label}>CUSTOMER</Text><Text style={s.body}>{item.order.customer.fullName}{item.order.customer.phone ? ` · ${item.order.customer.phone}` : ''}</Text><Text style={s.label}>DELIVERY ADDRESS</Text><Text style={s.body}>{item.order.address ? `${item.order.address.addressLine}, ${item.order.address.city} ${item.order.address.postalCode}` : 'Address unavailable'}</Text><Text style={s.label}>ORDER ITEMS</Text>{item.order.items.map((line, i) => <Text key={`${line.productName}-${i}`} style={s.body}>•  {line.quantity} × {line.productName}</Text>)}{offer ? <View style={s.row}><Action label={'Accept delivery'} onPress={() => void respond(item, 'ACCEPT')} alt={false} disabled={loading || !online || !remaining} /><Action label={'Decline'} onPress={() => void respond(item, 'REJECT')} alt={true} disabled={loading || !remaining} /></View> : <View>{item.status === 'ACCEPTED' && <Action label={'I’ve arrived at the cafe'} onPress={() => void advance(item, 'AT_RESTAURANT')} alt={false} disabled={loading} />}{item.status === 'AT_RESTAURANT' && <Action label={'Picked up the order'} onPress={() => void advance(item, 'PICKED_UP')} alt={false} disabled={loading} />}{item.status === 'PICKED_UP' && <Action label={'Start delivery'} onPress={() => void advance(item, 'OUT_FOR_DELIVERY')} alt={false} disabled={loading} />}{item.status === 'OUT_FOR_DELIVERY' && <Action label="Mark delivered" onPress={() => Alert.alert('Confirm delivery', 'Mark this order as delivered?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Confirm', onPress: () => void advance(item, 'DELIVERED') }])} disabled={loading} />}</View>}</View>;
     })}
     <View style={s.card}>
       <Text style={s.cardTitle}>Delivery history</Text>
       <DeliveryHistory key={historyVersion} request={request} />
     </View>
-    <View style={s.card}><Text style={s.cardTitle}>App connection</Text><Text style={s.muted}>Current API: {apiUrl}</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} />{button('Save API address', () => void saveApi(), true)}</View>
+    <View style={s.card}><Text style={s.cardTitle}>App connection</Text><Text style={s.muted}>Current API: {apiUrl}</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} /><Action label="Save API address" onPress={() => void saveApi()} alt /></View>
     <View style={s.card}>
       <Text style={s.cardTitle}>Delivery alerts</Text>
       <Text style={s.muted}>{alerts.message}</Text>
-      {alerts.supported && button(
-        alerts.busy ? 'Updating…' : alerts.enabled ? 'Turn off alerts' : 'Enable alerts',
-        () => alerts.enabled ? void alerts.disable() : void alerts.enable(), true, alerts.busy
-      )}
+      {alerts.supported && <Action label={alerts.busy ? 'Updating…' : alerts.enabled ? 'Turn off alerts' : 'Enable alerts'} onPress={() => alerts.enabled ? void alerts.disable() : void alerts.enable()} alt disabled={alerts.busy} />}
     </View>
-    {button('Sign out', () => void signOut(), true)}
+    <Action label="Sign out" onPress={() => void signOut()} alt />
   </ScrollView></SafeAreaView>;
 }
 
@@ -163,3 +211,12 @@ const s = StyleSheet.create({
   input: { minHeight: 48, borderRadius: 13, backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, paddingHorizontal: 14, color: C.text, fontSize: 14 },
   error: { color: '#FFC0B7', backgroundColor: '#3A201F', padding: 12, borderRadius: 12, overflow: 'hidden' },
 });
+
+function Action({ label, onPress, alt, disabled }: {
+  label: string;
+  onPress: () => void;
+  alt?: boolean;
+  disabled?: boolean;
+}) {
+  return <Pressable onPress={onPress} disabled={disabled} style={[s.button, alt && s.secondary, disabled && { opacity: .78 }]}><Text style={s.buttonText}>{label}</Text></Pressable>;
+}
