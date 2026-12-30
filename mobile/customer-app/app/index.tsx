@@ -7,5 +7,5 @@ export default function IndexRoute() {
   const [destination, setDestination] = useState<'/(tabs)' | '/login' | null>(null);
   useEffect(() => { void SecureStore.getItemAsync('blaze.customer.token').then(token => setDestination(token ? '/(tabs)' : '/login')); }, []);
   if (destination) return <Redirect href={destination} />;
-  return <View style={{ flex: 1, backgroundColor: '#15100e', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#ffad68" /></View>;
+  return <View style={{ flex: 1, backgroundColor: '#15111d', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color="#ffad68" /></View>;
 }
