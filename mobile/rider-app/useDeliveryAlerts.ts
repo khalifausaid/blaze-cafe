@@ -95,7 +95,6 @@ export function useDeliveryAlerts(
     void restore();
     listeners.push(AppState.addEventListener('change', state => {
       if (state === 'active') {
-        void reload();
         void restore();
       }
     }));
@@ -107,8 +106,12 @@ export function useDeliveryAlerts(
           return { shouldShowBanner: fresh, shouldShowList: fresh, shouldPlaySound: fresh, shouldSetBadge: false };
         },
       });
-      listeners.push(notifications.addNotificationReceivedListener(() => void reload()));
-      listeners.push(notifications.addNotificationResponseReceivedListener(() => void reload()));
+      const refresh = () => {
+        if (!disposed && AppState.currentState === 'active') void reload();
+      };
+      listeners.push(notifications.addNotificationReceivedListener(refresh));
+      if (Platform.OS === 'android') listeners.push(notifications.addNotificationsDroppedListener(refresh));
+      listeners.push(notifications.addNotificationResponseReceivedListener(refresh));
     }).catch(() => { if (!disposed) setMessage(unavailable); });
     return () => {
       disposed = true;

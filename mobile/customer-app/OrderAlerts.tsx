@@ -38,6 +38,11 @@ function usePreferences() {
   const [message, setMessage] = useState(off);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [listeners] = useState(() => new Set<() => void>());
+  const subscribe = useCallback((listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, [listeners]);
   const work = useRef({ pending: Promise.resolve(), leaving: false });
 
   const update = useCallback((action: 'restore' | 'enable' | 'disable') => {
@@ -105,7 +110,8 @@ function usePreferences() {
   useEffect(() => {
     if (!supported) return;
     let disposed = false;
-    let response: { remove(): void } | undefined;
+    const subscriptions: { remove(): void }[] = [];
+    const refresh = () => listeners.forEach(listener => listener());
     void update('restore');
     const listener = AppState.addEventListener('change', state => {
       if (state === 'active') void update('restore');
@@ -119,21 +125,26 @@ function usePreferences() {
       });
       const open = (event: import('expo-notifications').NotificationResponse | null) => {
         if (event?.notification.request.content.data?.screen !== 'orders' || work.current.leaving) return;
+        refresh();
         n.clearLastNotificationResponse();
         router.navigate('/(tabs)/orders');
       };
-      response = n.addNotificationResponseReceivedListener(open);
+      subscriptions.push(n.addNotificationResponseReceivedListener(open));
+      subscriptions.push(n.addNotificationReceivedListener(event => {
+        if (event.request.content.data?.screen === 'orders') refresh();
+      }));
+      if (Platform.OS === 'android') subscriptions.push(n.addNotificationsDroppedListener(refresh));
       open(n.getLastNotificationResponse());
     }).catch(() => { if (!disposed) setMessage('Alerts are unavailable in this build.'); });
     return () => {
       disposed = true;
-      response?.remove();
+      subscriptions.forEach(item => item.remove());
       listener.remove();
     };
-  }, [update, work]);
+  }, [listeners, update, work]);
 
   return {
-    enabled, supported, busy, message,
+    enabled, supported, busy, message, subscribe,
     toggle: () => update(enabled ? 'disable' : 'enable'),
     disable: async () => {
       work.current.leaving = true;

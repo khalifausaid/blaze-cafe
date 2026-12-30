@@ -1,3 +1,4 @@
+import { latestRead } from './latestRead';
 import { RazorpayTest } from './RazorpayTest';
 import { MenuArt, Reveal, useMotion } from './MenuArt';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -122,11 +123,6 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
   const loadAccount = useCallback(async () => {
     if (!token) return;
     try {
-      if (tab === 'Orders') {
-        const data = await request('/customer/orders');
-        setOrders(data.orders || []);
-        return;
-      }
       const [me, saved] = await Promise.all([
         request('/customer/me'),
         tab === 'Account' ? request('/customer/addresses') : null,
@@ -155,16 +151,34 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
   async function saveAddress() { setLoading(true); try { const data = await request('/customer/addresses', { method: 'POST', body: JSON.stringify(addressForm) }); setAddresses(current => [data.address, ...current]); setAddressId(data.address.id); setShowAddressForm(false); setAddressForm({ label: 'Home', addressLine: '', city: '', state: '', postalCode: '' }); setError('Address saved.'); } catch (e) { setError(e instanceof Error ? e.message : 'Address could not be saved.'); } finally { setLoading(false); } }
   async function deleteAddress(address: Address) { Alert.alert('Remove saved address?', `${address.addressLine}, ${address.city}`, [{ text: 'Keep it', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: async () => { try { await request(`/customer/addresses/${address.id}`, { method: 'DELETE' }); setAddresses(current => current.filter(item => item.id !== address.id)); if (addressId === address.id) setAddressId(''); } catch (e) { setError(e instanceof Error ? e.message : 'Address could not be removed.'); } } }]); }
   const selected = useRef('');
-  const version = useRef(0);
-  const refreshTracking = useCallback(async (orderId: string) => {
-    const id = ++version.current;
-    try {
-      const data = await request(`/customer/orders/${orderId}/tracking`);
-      if (version.current === id) setTracking(data.tracking);
-    } catch (e) {
-      if (version.current === id) setError(e instanceof Error ? e.message : 'Tracking is unavailable.');
-    }
-  }, [request]);
+  const [orderRead] = useState(() => latestRead());
+  const [trackingRead] = useState(() => latestRead());
+  const [ordersStale, setOrdersStale] = useState(false);
+  const [trackingStale, setTrackingStale] = useState(false);
+  const alerts = useOrderAlerts();
+  const subscribe = alerts?.subscribe;
+  const refreshOrders = useCallback(() => orderRead.run(
+    signal => request('/customer/orders', { signal }),
+    data => {
+      setOrders(data.orders || []);
+      setOrdersStale(false);
+    },
+    () => setOrdersStale(true),
+  ), [orderRead, request]);
+
+  const refreshTracking = useCallback((orderId: string) => trackingRead.run(
+    signal => request('/customer/orders/' + orderId + '/tracking', { signal }),
+    data => {
+      setTracking(data.tracking);
+      setTrackingStale(false);
+    },
+    () => setTrackingStale(true),
+  ), [trackingRead, request]);
+
+  const refresh = useCallback(() => {
+    void refreshOrders();
+    if (selected.current) void refreshTracking(selected.current);
+  }, [refreshOrders, refreshTracking]);
 
   function track(order: Order) {
     if (selected.current !== order.id) setTracking(null);
@@ -187,46 +201,42 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
       auth: { token },
       autoConnect: false,
     });
-    let revision = 0;
-    async function refreshOrders() {
-      const id = ++revision;
-      try {
-        const data = await request('/customer/orders');
-        if (id === revision) setOrders(data.orders || []);
-      } catch {
-        if (id === revision) setError('Unable to refresh orders.');
-      }
-    }
-    function refresh() {
-      void refreshOrders();
-      if (selected.current) void refreshTracking(selected.current);
-    }
-    refresh();
-    socket.on('connect', refresh);
+    let active = AppState.currentState !== 'background';
+    const sync = () => { if (active) refresh(); };
+    const unsubscribe = subscribe?.(sync);
+    sync();
+    socket.on('connect', sync);
     socket.on('order:changed', ({ orderId, kind }) => {
+      if (!active) return;
       if (kind === 'status') void refreshOrders();
       if (orderId === selected.current) void refreshTracking(orderId);
     });
-    socket.connect();
+    if (active) socket.connect();
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') {
+      active = state === 'active';
+      if (active) {
         socket.connect();
         refresh();
-      } else if (state === 'background') socket.disconnect();
+      } else {
+        orderRead.cancel();
+        trackingRead.cancel();
+        socket.disconnect();
+      }
     });
+    let ticks = 0;
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active' && !socket.connected) refresh();
+      if (active && (!socket.connected || ++ticks % 6 === 0)) refresh();
     }, 5000);
     return () => {
-      revision++;
-      version.current++;
+      unsubscribe?.();
+      orderRead.cancel();
+      trackingRead.cancel();
       clearInterval(timer);
       subscription.remove();
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [apiUrl, refreshTracking, request, tab, token]));
-  const alerts = useOrderAlerts();
+  }, [apiUrl, orderRead, refresh, refreshOrders, refreshTracking, subscribe, tab, token, trackingRead]));
   async function saveApi() {
     const normalized = apiDraft.trim().replace(/\/$/, '');
     if (!/^https?:\/\//.test(normalized)) return setError('API address must start with http:// or https://');
@@ -277,6 +287,9 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
       />
       {button(loading ? 'Please wait…' : 'Place order', () => void checkout(), false, loading || blocked)}</>}</>}
     {tab === 'Orders' && <>{title('YOUR ORDERS', 'Made it yours.', 'See status updates and delivery details.')}
+      {(ordersStale || trackingStale) && <Text accessibilityLiveRegion="polite" style={s.error}>
+        Updates delayed. Details may be out of date. Retrying automatically.
+      </Text>}
       {tracking && <View style={s.panel}>
       <Text style={s.eyebrow}>DELIVERY STATUS</Text>
       <Text style={s.h2}>Order {tracking.orderNumber}</Text>
@@ -294,7 +307,7 @@ export default function App({ initialTab = 'Menu' }: { initialTab?: Tab }) {
       <Text style={s.productName}>No orders yet</Text>
       <Text style={s.muted}>Your orders will show here after checkout.</Text>
       </View>}
-      {button('Refresh orders', () => void loadAccount(), true)}</>}
+      <Pressable accessibilityRole="button" onPress={refresh} style={[s.button, s.secondary]}><Text style={s.buttonText}>Refresh orders</Text></Pressable></>}
     {tab === 'Account' && <>{title('YOUR BLAZE ACCOUNT', 'All yours.', 'Profile, saved delivery spots and app settings.')}{profile && <View style={s.panel}><Text style={s.productName}>Your profile</Text><TextInput placeholder="Full name" placeholderTextColor={C.muted} style={s.input} value={profileName} onChangeText={setProfileName} /><TextInput placeholder="Phone" placeholderTextColor={C.muted} style={s.input} keyboardType="phone-pad" value={profilePhone} onChangeText={setProfilePhone} /><Text style={s.muted}>{profile.email || ''}</Text>{button('Save profile', () => void saveProfile(), true, loading)}</View>}<View style={s.panel}><View style={s.row}><Text style={[s.productName, { flex: 1 }]}>Saved delivery addresses</Text>{button(showAddressForm ? 'Cancel' : 'Add address', () => setShowAddressForm(!showAddressForm), true)}</View>{showAddressForm && <>{(['label', 'addressLine', 'city', 'state', 'postalCode'] as const).map((key) => <TextInput key={key} placeholder={key === 'postalCode' ? 'Postal code' : key.replace(/[A-Z]/g, ch => ` ${ch.toLowerCase()}`).replace(/^\w/, ch => ch.toUpperCase())} placeholderTextColor={C.muted} style={s.input} value={addressForm[key]} onChangeText={value => setAddressForm(current => ({ ...current, [key]: value }))} keyboardType={key === 'postalCode' ? 'number-pad' : 'default'} />)}{button(loading ? 'Saving…' : 'Save address', () => void saveAddress(), false, loading)}</>}{addresses.length ? addresses.map(a => <View key={a.id} style={s.address}><Text style={s.productName}>{a.label || 'Address'}{a.isDefault ? ' · Default' : ''}</Text><Text style={s.muted}>{a.addressLine}, {a.city} {a.postalCode}</Text><Pressable onPress={() => void deleteAddress(a)}><Text style={{ color: '#FFB6AD', fontWeight: '700', fontSize: 12 }}>Remove address</Text></Pressable></View>) : <Text style={s.muted}>Add an address to place delivery orders.</Text>}</View><View style={s.panel}><Text style={s.productName}>App connection</Text><Text style={s.muted}>For a phone on Wi-Fi, use your computer’s local network address instead of localhost, for example http://192.168.1.20:5000/api.</Text><TextInput placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} style={s.input} autoCapitalize="none" value={apiDraft} onChangeText={setApiDraft} />{button('Save API address', () => void saveApi(), true)}</View>
       {alerts && <View style={s.panel}>
         <Text style={s.productName}>Order notifications</Text>

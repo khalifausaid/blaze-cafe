@@ -32,7 +32,7 @@ test('background task drops stale fixes and stops on expiry, cancellation and pa
   const api = {};
   vm.runInNewContext(outputText, {
     exports: api, require: name => modules[name], AbortController, setTimeout, clearTimeout,
-    fetch: async () => { uploads++; return { status }; },
+    fetch: async () => { uploads++; if (!status) throw new Error('Offline'); return { status }; },
   });
   const begin = (ttl = 60000) => api.beginBackground('local', 'test', Date.now() + ttl);
   const fix = (age = 0) => task({ data: { locations: [{
@@ -50,6 +50,17 @@ test('background task drops stale fixes and stops on expiry, cancellation and pa
   await fix();
   assert.equal(active, false);
   assert.equal(uploads, 1);
+  await begin();
+  status = 0;
+  await fix();
+  assert.equal(active, true);
+  assert.equal(uploads, 2);
+  status = 200;
+  await fix(90000);
+  assert.equal(uploads, 2);
+  await fix();
+  assert.equal(uploads, 3);
+  assert.equal(active, true);
   for (status of [401, 403, 404, 409]) {
     await begin();
     await fix();

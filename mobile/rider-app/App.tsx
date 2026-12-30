@@ -34,33 +34,43 @@ export default function App() {
     if (!res.ok) throw new Error(data.message || `Request failed (${res.status})`);
     return data;
   }, [apiUrl, token]);
-  const revision = useRef(0);
+  const [offersStale, setOffersStale] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const cancelLoad = useCallback(() => {
+    pending.current?.abort();
+    pending.current = null;
+  }, []);
   const load = useCallback(async () => {
     if (!token) return;
-    const id = ++revision.current;
+    cancelLoad();
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const data = await request('/rider/assignments');
-      if (revision.current !== id) return;
+      const data = await request('/rider/assignments', { signal: controller.signal });
+      if (pending.current !== controller) return;
       setNow(Date.now());
       setAssignments(data.assignments || []);
       setOnline(!!data.isOnline);
-      setError('');
-    } catch (e) {
-      if (revision.current === id) setError(e instanceof Error ? e.message : 'Could not refresh assignments.');
+      setOffersStale(false);
+    } catch {
+      if (pending.current === controller) setOffersStale(true);
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) pending.current = null;
     }
-  }, [request, token]);
+  }, [cancelLoad, request, token]);
   useEffect(() => { void (async () => { const [savedToken, savedUrl, savedRider] = await Promise.all([SecureStore.getItemAsync('blaze.rider.token'), SecureStore.getItemAsync('blaze.api.url'), SecureStore.getItemAsync('blaze.rider.profile')]); if (savedUrl) { setApiUrl(savedUrl); setApiDraft(savedUrl); } if (savedRider) setRider(JSON.parse(savedRider)); if (savedToken) setToken(savedToken); })(); }, []);
   useEffect(() => {
     if (!token || appState !== 'active') return;
-    const invalidate = () => { revision.current++; };
     const initial = setTimeout(() => void load(), 0);
     const timer = setInterval(() => void load(), 10000);
     return () => {
-      invalidate();
+      cancelLoad();
       clearTimeout(initial);
       clearInterval(timer);
     };
-  }, [token, appState, load]);
+  }, [token, appState, cancelLoad, load]);
   const ticking = assignments.some(a => a.status === 'ASSIGNED' && secondsLeft(a.assignedAt, now) > 0);
   useEffect(() => {
     if (!ticking || appState !== 'active') return;
@@ -81,7 +91,7 @@ export default function App() {
   }, []);
 
   async function signIn() { setLoading(true); setError(''); try { const data = await request('/rider/login', { method: 'POST', body: JSON.stringify({ email, password }) }, false); await SecureStore.setItemAsync('blaze.rider.token', data.token); await SecureStore.setItemAsync('blaze.rider.profile', JSON.stringify(data.rider)); setRider(data.rider); setOnline(!!data.rider.isOnline); setToken(data.token); } catch (e) { setError(e instanceof Error ? e.message : 'Sign-in failed.'); } finally { setLoading(false); } }
-  async function toggleOnline() { setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
+  async function toggleOnline() { setError(''); setLoading(true); try { const next = !online; await request('/rider/availability', { method: 'PATCH', body: JSON.stringify({ isOnline: next }) }); setOnline(next); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Availability could not update.'); } finally { setLoading(false); } }
   const respond = useCallback(async (item: Assignment, response: 'ACCEPT' | 'REJECT') => {
     const pressedAt = Date.now();
     if (!secondsLeft(item.assignedAt, pressedAt)) {
@@ -135,6 +145,8 @@ export default function App() {
     if (alerts.supported && !(await alerts.disable())) {
       Alert.alert('Alerts may still arrive', 'Turn off notifications in phone settings if needed.');
     }
+    cancelLoad();
+    setOffersStale(false);
     setToken('');
     setRider(null);
     setAssignments([]);
@@ -148,6 +160,9 @@ export default function App() {
   if (!token) return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><ScrollView contentContainerStyle={s.auth}><Text style={s.brand}>BLAZE<Text style={{ color: C.gold }}>.</Text></Text><Text style={s.eyebrow}>RIDER PARTNER APP</Text><Text style={s.h1}>Ready when you are.</Text><Text style={s.muted}>Sign in with the rider account created by the cafe admin.</Text><TextInput placeholder="Email" placeholderTextColor={C.muted} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} style={s.input} /><TextInput placeholder="Password" placeholderTextColor={C.muted} secureTextEntry value={password} onChangeText={setPassword} style={s.input} /><Text style={s.eyebrow}>BACKEND ADDRESS</Text><Text style={s.muted}>On a phone, replace localhost with your computer’s Wi-Fi network address.</Text><TextInput value={apiDraft} onChangeText={setApiDraft} autoCapitalize="none" style={s.input} placeholder="http://192.168.x.x:5000/api" placeholderTextColor={C.muted} /><Action label="Save API address" onPress={() => void saveApi()} alt />{error ? <Text style={s.error}>{error}</Text> : null}<Action label={loading ? 'Signing in…' : 'Sign in'} onPress={() => void signIn()} disabled={loading} /></ScrollView></SafeAreaView>;
 
   return <SafeAreaView style={s.safe}><StatusBar barStyle="light-content" /><View style={s.top}><View><Text style={s.brand}>BLAZE<Text style={{ color: C.gold }}>.</Text></Text><Text style={s.muted}>RIDER PARTNER · {rider?.fullName || ''}</Text></View><View style={[s.onlineDot, online && { backgroundColor: C.green }]} /></View><ScrollView contentContainerStyle={s.content}>
+    {offersStale && <Text accessibilityLiveRegion="polite" style={s.error}>
+      Delivery updates delayed. Retrying automatically. Tap Refresh to try now.
+    </Text>}
     {error ? <Text style={s.error}>{error}</Text> : null}
     <View style={s.hero}>
       <RiderBanner online={online} />
